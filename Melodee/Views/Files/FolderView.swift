@@ -395,23 +395,28 @@ struct FolderView: View {
                     }
                     mediaPlayer.play()
                 }
+                .disabled(!folderContainsPlayableMedia())
                 ActionButton(text: "Shared.Shuffle", icon: "Shuffle", isPrimary: false) {
-                    mediaPlayer.stop()
-                    var filesReordered: [FSFile] = []
-                    for file in files {
-                        if let file = file as? FSFile, file.isPlayableMedia() {
-                            filesReordered.append(file)
-                        }
-                    }
-                    filesReordered = filesReordered.shuffled()
-                    for file in filesReordered {
-                        mediaPlayer.queueLast(file: file)
-                    }
-                    mediaPlayer.play()
+                    // A folder of only subfolders, such as an artist's albums, shuffles them all
+                    shuffle(includingFolders: !folderContainsPlayableMedia())
                 }
+                .contextMenu {
+                    Button {
+                        shuffle(includingFolders: false)
+                    } label: {
+                        Label("Shared.Shuffle", systemImage: "shuffle")
+                    }
+                    .disabled(!folderContainsPlayableMedia())
+                    Button {
+                        shuffle(includingFolders: true)
+                    } label: {
+                        Label("Shared.Shuffle.IncludingFolders", systemImage: "shuffle")
+                    }
+                    .disabled(!folderContainsSubfolders())
+                }
+                .disabled(!folderContainsPlayableMedia() && !folderContainsSubfolders())
             }
             .frame(maxWidth: .infinity)
-            .disabled(!folderContainsPlayableMedia())
             sortMenu
         }
         .buttonStyle(.plain)
@@ -729,6 +734,24 @@ struct FolderView: View {
 
     func folderContainsPlayableMedia() -> Bool {
         files.contains { ($0 as? FSFile)?.isPlayableMedia() ?? false }
+    }
+
+    func folderContainsSubfolders() -> Bool {
+        files.contains { $0 is FSDirectory }
+    }
+
+    func shuffle(includingFolders: Bool) {
+        let playableFiles: [FSFile] = if includingFolders {
+            fileManager.playableFiles(in: currentDirectoryURL())
+        } else {
+            files.compactMap { $0 as? FSFile }.filter { $0.isPlayableMedia() }
+        }
+        guard !playableFiles.isEmpty else { return }
+        mediaPlayer.stop()
+        for file in playableFiles.shuffled() {
+            mediaPlayer.queueLast(file: file)
+        }
+        mediaPlayer.play()
     }
 
     func sortFiles() {

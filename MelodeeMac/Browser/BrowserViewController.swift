@@ -287,4 +287,20 @@ final class BrowserViewController: NSViewController {
     var containsPlayableItems: Bool {
         items.contains(where: \.isPlayable)
     }
+
+    /// Plays every audio and video file in the folder and all of its subfolders, shuffled.
+    func shuffleIncludingFolders() {
+        guard let folderURL else { return }
+        Task {
+            let files = await Task.detached(priority: .userInitiated) {
+                FilesystemManager().playableFiles(in: folderURL)
+            }.value
+            guard !files.isEmpty else { return }
+            MacServices.shared.player.play(files.shuffled())
+        }
+    }
+
+    var containsFoldersOrPlayableItems: Bool {
+        folderURL != nil && folderItems.contains { $0.isFolder || $0.isPlayable }
+    }
 }
