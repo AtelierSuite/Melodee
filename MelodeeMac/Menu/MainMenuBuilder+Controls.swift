@@ -24,6 +24,10 @@ extension MainMenuBuilder {
         menu.addItem(.separator())
         menu.addItem(item("Toolbar.PlayAll", action: #selector(MainWindowController.playAll(_:))))
         menu.addItem(item("Toolbar.Shuffle", action: #selector(MainWindowController.shuffleAll(_:))))
+        menu.addItem(item(
+            "Menu.ShuffleIncludingFolders",
+            action: #selector(MainWindowController.shuffleIncludingFolders(_:))
+        ))
         menu.addItem(.separator())
         let repeatItem = item("NowPlaying.Repeat", action: nil)
         let repeatMenu = NSMenu()

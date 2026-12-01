@@ -106,6 +106,10 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
         browser.playAll(shuffled: true)
     }
 
+    @objc func shuffleIncludingFolders(_ sender: Any?) {
+        browser.shuffleIncludingFolders()
+    }
+
     @objc func openSelection(_ sender: Any?) {
         browser.open(browser.selectedItems)
     }
@@ -170,6 +174,8 @@ extension MainWindowController: NSMenuItemValidation {
             return browser.viewMode == .grid && browser.gridIconSize > BrowserGridItem.iconSizeRange.lowerBound
         case #selector(playAll(_:)), #selector(shuffleAll(_:)):
             return browser.containsPlayableItems
+        case #selector(shuffleIncludingFolders(_:)):
+            return browser.containsFoldersOrPlayableItems
         case #selector(openSelection(_:)), #selector(moveSelectionToTrash(_:)):
             return hasSelection
         case #selector(showSelectionInFinder(_:)):
