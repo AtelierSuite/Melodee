@@ -117,6 +117,18 @@ class FilesystemManager {
         return (matchedFolders, matchedFiles)
     }
 
+    /// Returns every audio and video file in `url` and all of its subfolders.
+    func playableFiles(in url: URL) -> [FSFile] {
+        files(in: url, recursive: false).flatMap { object -> [FSFile] in
+            if let directory = object as? FSDirectory {
+                return playableFiles(in: URL(fileURLWithPath: directory.path))
+            } else if let file = object as? FSFile, file.isPlayableMedia() {
+                return [file]
+            }
+            return []
+        }
+    }
+
     func fileURL(for url: URL) -> URL {
         var fileName: String = url.lastPathComponent
         if fileName.hasPrefix(".") && fileName.hasSuffix(".icloud") {
