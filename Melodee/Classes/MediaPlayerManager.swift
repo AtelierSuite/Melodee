@@ -1310,6 +1310,34 @@ class MediaPlayerManager: NSObject, AudioPlayer.Delegate {
         pendingTotalTime = nil
     }
 
+    /// Reads the length of a file that is cued but not loaded, so Now Playing can show its duration.
+    private func loadPendingTotalTime(for file: FSFile) {
+        guard !file.isEvicted() else { return }
+        let path = file.path
+        let isVideo = file.type == .video
+        let queueID = file.playbackQueueID
+        nonisolated(unsafe) let managerRef = self
+        Task.detached(priority: .utility) {
+            let url = URL(filePath: path)
+            var totalTime: TimeInterval?
+            if isVideo {
+                totalTime = try? await AVURLAsset(url: url).load(.duration).seconds
+            } else if let decoder = try? AudioDecoder(url: url), (try? decoder.open()) != nil {
+                totalTime = Double(decoder.length) / decoder.processingFormat.sampleRate
+                try? decoder.close()
+            }
+            guard let totalTime, totalTime.isFinite, totalTime > 0 else { return }
+            await MainActor.run {
+                guard managerRef.currentlyPlayingID == queueID,
+                      managerRef.pendingResumeTime != nil,
+                      managerRef.pendingTotalTime == nil else { return }
+                managerRef.pendingTotalTime = totalTime
+                managerRef.savePlaybackPosition()
+                managerRef.setNowPlaying()
+            }
+        }
+    }
+
     private func scheduleQueueSave() {
         guard !isRestoringState, !isQueueSaveScheduled, stateStore != nil else { return }
         // Coalesce the many mutations made while editing the queue into a single write
@@ -1454,11 +1482,10 @@ class MediaPlayerManager: NSObject, AudioPlayer.Delegate {
         nonisolated(unsafe) let managerRef = self
         switch type {
         case .began:
-            let reasonValue = userInfo[AVAudioSessionInterruptionReasonKey] as? UInt
-            let wasSuspended = reasonValue.flatMap(AVAudioSession.InterruptionReason.init(rawValue:)) == .appWasSuspended
+            // Read before the player's queued stopped state lands, which would otherwise mark playback as paused
+            let wasPlaying = isPlaybackActive && !isPaused
             Task { @MainActor in
-                guard !wasSuspended else { return }
-                if managerRef.isEnginePlaying() || (managerRef.isPlaybackActive && !managerRef.isPaused) {
+                if wasPlaying {
                     managerRef.shouldResumeAfterInterruption = true
                 }
                 managerRef.audioPlayer.pause()
@@ -1476,9 +1503,10 @@ class MediaPlayerManager: NSObject, AudioPlayer.Delegate {
                 let shouldResume = managerRef.shouldResumeAfterInterruption
                 managerRef.shouldResumeAfterInterruption = false
                 if shouldResume, options.contains(.shouldResume), managerRef.canStartPlayback() {
+                    // The player may already have restarted itself, in which case this only syncs the state
                     managerRef.play()
                 } else {
-                    // Keep engines and Now Playing paused in case the audio engine auto-resumed
+                    // The player restarts itself on .shouldResume, so undo that when playback shouldn't resume
                     managerRef.audioPlayer.pause()
                     managerRef.videoPlayer.pause()
                     managerRef.extendedVideoPlayer.pause()
@@ -1523,6 +1551,7 @@ class MediaPlayerManager: NSObject, AudioPlayer.Delegate {
                 prepareLevelVolume(for: queue[0])
                 savePlaybackPosition(at: 0.0)
                 setNowPlaying()
+                loadPendingTotalTime(for: queue[0])
             } else {
                 debugPrint("Playing next file...")
                 playImmediately(queue[index + 1], addToQueue: false)
