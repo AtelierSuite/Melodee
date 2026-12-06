@@ -824,13 +824,22 @@ class MediaPlayerManager: NSObject, AudioPlayer.Delegate {
 
     func pause() {
         shouldResumeAfterInterruption = false
-        audioPlayer.pause()
+        pauseAudioPlayer()
         videoPlayer.pause()
         extendedVideoPlayer.pause()
         isPaused = true
         setNowPlaying()
         savePlaybackPosition()
         recordPlayTime()
+    }
+
+    /// SFBAudioEngine keeps its engine running silently while paused, which iOS reads as still playing.
+    private func pauseAudioPlayer() {
+        audioPlayer.pause()
+        guard audioPlayer.isPaused else { return }
+        audioPlayer.modifyProcessingGraph { engine in
+            engine.pause()
+        }
     }
 
     func stop() {
@@ -1457,8 +1466,8 @@ class MediaPlayerManager: NSObject, AudioPlayer.Delegate {
             guard !managerRef.isCurrentlyPlayingVideo() else { return }
             // The engine restores its previous state after a route change without reporting it,
             // which can undo a pause that arrived while it was reconfiguring
-            if managerRef.isPaused, managerRef.audioPlayer.isPlaying {
-                managerRef.audioPlayer.pause()
+            if managerRef.isPaused, !managerRef.isScrubbing {
+                managerRef.pauseAudioPlayer()
             }
             // The mixer's output format may have changed with the output hardware
             managerRef.spectrumAnalyzer.reconfigure(on: managerRef.audioPlayer)
@@ -1507,7 +1516,7 @@ class MediaPlayerManager: NSObject, AudioPlayer.Delegate {
                     managerRef.play()
                 } else {
                     // The player restarts itself on .shouldResume, so undo that when playback shouldn't resume
-                    managerRef.audioPlayer.pause()
+                    managerRef.pauseAudioPlayer()
                     managerRef.videoPlayer.pause()
                     managerRef.extendedVideoPlayer.pause()
                     managerRef.isPaused = true
