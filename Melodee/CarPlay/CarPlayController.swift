@@ -16,6 +16,7 @@ final class CarPlayController: NSObject {
 
     private var sourcesTemplate: CPListTemplate?
     private let queueTemplates = NSHashTable<CPListTemplate>.weakObjects()
+    private var repeatButton: CPNowPlayingRepeatButton?
     private var isConnected: Bool = false
 
     init(interfaceController: CPInterfaceController, services: AppServices) {
@@ -35,11 +36,13 @@ final class CarPlayController: NSObject {
         let tabBarTemplate = CPTabBarTemplate(templates: [sourcesTemplate, queueTemplate])
         interfaceController.setRootTemplate(tabBarTemplate, animated: false, completion: nil)
         configureNowPlayingTemplate()
+        mediaPlayer.setNowPlaying()
         observePlayer()
     }
 
     func disconnect() {
         isConnected = false
+        repeatButton = nil
         CPNowPlayingTemplate.shared.remove(self)
     }
 
@@ -251,12 +254,7 @@ final class CarPlayController: NSObject {
     // MARK: - Playback
 
     private func play(_ audioFiles: [FSFile], startingAt index: Int) {
-        mediaPlayer.stop()
-        for file in audioFiles {
-            mediaPlayer.queueLast(file: file)
-        }
-        guard index < mediaPlayer.queue.count else { return }
-        mediaPlayer.playImmediately(mediaPlayer.queue[index], addToQueue: false)
+        mediaPlayer.playQueue(audioFiles, startingAt: index)
         showNowPlaying()
     }
 
@@ -292,18 +290,20 @@ final class CarPlayController: NSObject {
         template.updateSections(items.isEmpty ? [] : limited([CPListSection(items: items)]))
     }
 
-    /// Keeps the queue lists in sync with changes made from either the phone or CarPlay.
+    /// Keeps the queue lists and Now Playing buttons in sync with changes made from either the phone or CarPlay.
     private func observePlayer() {
         guard isConnected else { return }
         withObservationTracking {
             _ = mediaPlayer.queue
             _ = mediaPlayer.currentlyPlayingID
+            _ = mediaPlayer.repeatMode
         } onChange: { [weak self] in
             Task { @MainActor in
                 guard let self, self.isConnected else { return }
                 for template in self.queueTemplates.allObjects {
                     self.updateQueue(of: template)
                 }
+                self.updateRepeatButton()
                 self.observePlayer()
             }
         }
@@ -324,7 +324,13 @@ final class CarPlayController: NSObject {
             case .all: mediaPlayer.repeatMode = .none
             }
         }
+        self.repeatButton = repeatButton
+        updateRepeatButton()
         nowPlayingTemplate.updateNowPlayingButtons([repeatButton])
+    }
+
+    private func updateRepeatButton() {
+        repeatButton?.isSelected = mediaPlayer.repeatMode != .none
     }
 }
 
@@ -342,6 +348,8 @@ extension CarPlayController: CPInterfaceControllerDelegate {
             // External folders may have been added or removed on the phone since the list was built
             if let sourcesTemplate, aTemplate === sourcesTemplate {
                 updateSources(of: sourcesTemplate)
+            } else if aTemplate === CPNowPlayingTemplate.shared {
+                mediaPlayer.setNowPlaying()
             }
         }
     }

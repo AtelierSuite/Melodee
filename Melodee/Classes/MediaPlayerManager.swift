@@ -52,6 +52,7 @@ class MediaPlayerManager: NSObject, AudioPlayer.Delegate {
         didSet {
             if !isRestoringState { stateStore?.saveRepeatMode(repeatMode) }
             remoteCommandCenter.changeRepeatModeCommand.currentRepeatType = repeatMode.remoteRepeatType
+            if !isRestoringState { setNowPlaying() }
         }
     }
     var queue: [FSFile] = [] {
@@ -113,6 +114,8 @@ class MediaPlayerManager: NSObject, AudioPlayer.Delegate {
     @ObservationIgnored private var subtitleUpdateTimer: Timer?
     // The file the engine has loaded, whose play time is tracked so it can be continued later
     @ObservationIgnored private var playTimeTrackedFile: FSFile?
+    // Whether playback was active when an audio session interruption began
+    @ObservationIgnored private var shouldResumeAfterInterruption: Bool = false
 
     /// How many times normal speed playback moves at while the fast forward or rewind buttons are held.
     static let scrubRate: Double = 2.0
@@ -193,6 +196,11 @@ class MediaPlayerManager: NSObject, AudioPlayer.Delegate {
                                        selector: #selector(audioSessionRouteDidChange(_:)),
                                        name: AVAudioSession.routeChangeNotification,
                                        object: audioSession)
+        // Recover Now Playing state if iOS resets media services while in the background or CarPlay
+        notificationCenter.addObserver(self,
+                                       selector: #selector(audioSessionMediaServicesWereReset(_:)),
+                                       name: AVAudioSession.mediaServicesWereResetNotification,
+                                       object: audioSession)
         // Save the playback position when the app may be suspended or terminated
         notificationCenter.addObserver(self,
                                        selector: #selector(applicationWillSuspend(_:)),
@@ -249,11 +257,14 @@ class MediaPlayerManager: NSObject, AudioPlayer.Delegate {
 
     private func setUpRemoteCommands() {
         remoteCommandCenter.playCommand.addTarget { _ in
-            if !self.isEnginePlaying(), self.canStartPlayback() {
+            guard self.canStartPlayback() else { return .commandFailed }
+            if !self.isEnginePlaying() {
                 self.play()
-                return .success
+            } else {
+                self.isPaused = false
+                self.setNowPlaying()
             }
-            return .commandFailed
+            return .success
         }
         remoteCommandCenter.pauseCommand.addTarget { _ in
             // Always pause so the Now Playing state is corrected even if the engine already stopped
@@ -297,6 +308,8 @@ class MediaPlayerManager: NSObject, AudioPlayer.Delegate {
             }
             return .commandFailed
         }
+        remoteCommandCenter.changeRepeatModeCommand.isEnabled = true
+        remoteCommandCenter.changeRepeatModeCommand.currentRepeatType = repeatMode.remoteRepeatType
         remoteCommandCenter.changeRepeatModeCommand.addTarget { event in
             if let event = event as? MPChangeRepeatModeCommandEvent {
                 self.repeatMode = RepeatMode(remoteRepeatType: event.repeatType)
@@ -441,11 +454,13 @@ class MediaPlayerManager: NSObject, AudioPlayer.Delegate {
 
     func canGoToNextTrack() -> Bool {
         guard !queue.isEmpty else { return false }
+        if repeatMode == .all { return queue.count > 1 }
         return currentlyPlayingIndex() < queue.count - 1
     }
 
     func canGoToPreviousTrack() -> Bool {
         guard !queue.isEmpty else { return false }
+        if repeatMode == .all { return queue.count > 1 }
         return currentlyPlayingIndex() > 0
     }
 
@@ -489,6 +504,7 @@ class MediaPlayerManager: NSObject, AudioPlayer.Delegate {
     }
 
     func playImmediately(_ file: FSFile, addToQueue: Bool = true, startingAt position: StartPosition = .automatic) {
+        shouldResumeAfterInterruption = false
         // Save how far the outgoing file got before stopping it
         recordPlayTime()
         playTimeTrackedFile = nil
@@ -689,7 +705,7 @@ class MediaPlayerManager: NSObject, AudioPlayer.Delegate {
     }
 
     private func handlePlaybackFailure() {
-        if canGoToNextTrack() {
+        if currentlyPlayingIndex() < queue.count - 1 {
             skipToNextTrack()
         } else {
             stop()
@@ -724,6 +740,7 @@ class MediaPlayerManager: NSObject, AudioPlayer.Delegate {
     }
 
     func play() {
+        shouldResumeAfterInterruption = false
         activateAudioSession()
         if isPlayingExtendedVideo(), extendedVideoPlayer.hasMedia {
             extendedVideoPlayer.resume()
@@ -795,7 +812,18 @@ class MediaPlayerManager: NSObject, AudioPlayer.Delegate {
         setNowPlaying()
     }
 
+    /// Replaces the entire queue with `files` and starts playing at `index`.
+    func playQueue(_ files: [FSFile], startingAt index: Int) {
+        stop()
+        guard !files.isEmpty else { return }
+        queue = files
+        setQueueIDs()
+        guard index < queue.count else { return }
+        playImmediately(queue[index], addToQueue: false)
+    }
+
     func pause() {
+        shouldResumeAfterInterruption = false
         audioPlayer.pause()
         videoPlayer.pause()
         extendedVideoPlayer.pause()
@@ -806,6 +834,7 @@ class MediaPlayerManager: NSObject, AudioPlayer.Delegate {
     }
 
     func stop() {
+        shouldResumeAfterInterruption = false
         cancelScrubbing()
         recordPlayTime()
         playTimeTrackedFile = nil
@@ -822,23 +851,39 @@ class MediaPlayerManager: NSObject, AudioPlayer.Delegate {
         queue.removeAll()
         currentlyPlayingID = ""
         nowPlayingInfoCenter.nowPlayingInfo = nil
+        nowPlayingInfoCenter.playbackState = .stopped
         isPlaybackActive = false
         isPaused = true
+        updateRemoteCommands()
         let pictureInPicture = visualizerPictureInPicture
         MainActor.assumeIsolated { pictureInPicture.stop() }
     }
 
     func skipToNextTrack() {
-        if canGoToNextTrack() {
-            playImmediately(queue[currentlyPlayingIndex() + 1], addToQueue: false)
+        guard !queue.isEmpty else {
+            setNowPlaying()
+            return
+        }
+        let index = currentlyPlayingIndex()
+        if index < queue.count - 1 {
+            playImmediately(queue[index + 1], addToQueue: false)
+        } else if repeatMode == .all, queue.count > 1 {
+            playImmediately(queue[0], addToQueue: false)
         } else {
             setNowPlaying()
         }
     }
 
     func backToPreviousTrack() {
-        if canGoToPreviousTrack() {
-            playImmediately(queue[currentlyPlayingIndex() - 1], addToQueue: false)
+        guard !queue.isEmpty else {
+            setNowPlaying()
+            return
+        }
+        let index = currentlyPlayingIndex()
+        if index > 0 {
+            playImmediately(queue[index - 1], addToQueue: false)
+        } else if repeatMode == .all, queue.count > 1 {
+            playImmediately(queue[queue.count - 1], addToQueue: false)
         } else {
             setNowPlaying()
         }
@@ -1067,25 +1112,38 @@ class MediaPlayerManager: NSObject, AudioPlayer.Delegate {
 
     func setNowPlaying() {
         nonisolated(unsafe) let managerRef = self
-        Task { @MainActor in
-            await managerRef.setNowPlayingOnMain()
+        if Thread.isMainThread {
+            MainActor.assumeIsolated {
+                managerRef.setNowPlayingOnMain()
+            }
+        } else {
+            Task { @MainActor in
+                managerRef.setNowPlayingOnMain()
+            }
         }
     }
 
-    @MainActor
-    private func setNowPlayingOnMain() async {
-        // Set remote command center command enable/disable
+    private func updateRemoteCommands() {
         let playing = isEnginePlaying()
-        remoteCommandCenter.playCommand.isEnabled = canStartPlayback()
-        remoteCommandCenter.pauseCommand.isEnabled = playing
-        remoteCommandCenter.togglePlayPauseCommand.isEnabled = playing || canStartPlayback()
+        let canPlay = canStartPlayback()
+        remoteCommandCenter.playCommand.isEnabled = canPlay
+        remoteCommandCenter.pauseCommand.isEnabled = playing || canPlay
+        remoteCommandCenter.togglePlayPauseCommand.isEnabled = playing || canPlay
         let skipsByInterval = skipsByInterval()
         remoteCommandCenter.nextTrackCommand.isEnabled = !skipsByInterval && canGoToNextTrack()
         remoteCommandCenter.previousTrackCommand.isEnabled = !skipsByInterval && canGoToPreviousTrack()
         let canSkipByInterval = skipsByInterval && isPlaybackActive && supportsSeeking()
         remoteCommandCenter.skipForwardCommand.isEnabled = canSkipByInterval
         remoteCommandCenter.skipBackwardCommand.isEnabled = canSkipByInterval
-        remoteCommandCenter.changePlaybackPositionCommand.isEnabled = playing && supportsSeeking()
+        remoteCommandCenter.changePlaybackPositionCommand.isEnabled = isPlaybackActive && supportsSeeking()
+        remoteCommandCenter.changeRepeatModeCommand.currentRepeatType = repeatMode.remoteRepeatType
+    }
+
+    @MainActor
+    private func setNowPlayingOnMain() {
+        // Set remote command center command enable/disable
+        let playing = isEnginePlaying()
+        updateRemoteCommands()
         // Set now playing info
         let albumArt = albumArt()
         var nowPlayingInfo = [String: Any]()
@@ -1107,6 +1165,7 @@ class MediaPlayerManager: NSObject, AudioPlayer.Delegate {
             nowPlayingInfo[MPNowPlayingInfoPropertyPlaybackQueueCount] = queue.count
         }
         nowPlayingInfoCenter.nowPlayingInfo = nowPlayingInfo
+        nowPlayingInfoCenter.playbackState = playing ? .playing : (isPlaybackActive ? .paused : .stopped)
         visualizerPictureInPicture.playbackStateDidChange()
     }
 
@@ -1311,6 +1370,18 @@ class MediaPlayerManager: NSObject, AudioPlayer.Delegate {
         }
     }
 
+    @objc private func audioSessionMediaServicesWereReset(_ notification: Notification) {
+        nonisolated(unsafe) let managerRef = self
+        Task { @MainActor in
+            managerRef.shouldResumeAfterInterruption = false
+            managerRef.isPaused = true
+            if managerRef.isPlaybackActive {
+                managerRef.activateAudioSession()
+            }
+            managerRef.setNowPlaying()
+        }
+    }
+
     // MARK: - Video playback events
 
     @objc private func videoPlayerItemDidPlayToEnd(_ notification: Notification) {
@@ -1383,12 +1454,37 @@ class MediaPlayerManager: NSObject, AudioPlayer.Delegate {
         nonisolated(unsafe) let managerRef = self
         switch type {
         case .began:
-            Task { @MainActor in managerRef.isPaused = true }
+            let reasonValue = userInfo[AVAudioSessionInterruptionReasonKey] as? UInt
+            let wasSuspended = reasonValue.flatMap(AVAudioSession.InterruptionReason.init(rawValue:)) == .appWasSuspended
+            Task { @MainActor in
+                guard !wasSuspended else { return }
+                if managerRef.isEnginePlaying() || (managerRef.isPlaybackActive && !managerRef.isPaused) {
+                    managerRef.shouldResumeAfterInterruption = true
+                }
+                managerRef.audioPlayer.pause()
+                managerRef.videoPlayer.pause()
+                managerRef.extendedVideoPlayer.pause()
+                managerRef.isPaused = true
+                managerRef.setNowPlaying()
+                managerRef.savePlaybackPosition()
+                managerRef.recordPlayTime()
+            }
         case .ended:
-            guard let optionsValue = userInfo[AVAudioSessionInterruptionOptionKey] as? UInt else { return }
+            let optionsValue = (userInfo[AVAudioSessionInterruptionOptionKey] as? UInt) ?? 0
             let options = AVAudioSession.InterruptionOptions(rawValue: optionsValue)
-            if options.contains(.shouldResume) {
-                Task { @MainActor in managerRef.isPaused = false }
+            Task { @MainActor in
+                let shouldResume = managerRef.shouldResumeAfterInterruption
+                managerRef.shouldResumeAfterInterruption = false
+                if shouldResume, options.contains(.shouldResume), managerRef.canStartPlayback() {
+                    managerRef.play()
+                } else {
+                    // Keep engines and Now Playing paused in case the audio engine auto-resumed
+                    managerRef.audioPlayer.pause()
+                    managerRef.videoPlayer.pause()
+                    managerRef.extendedVideoPlayer.pause()
+                    managerRef.isPaused = true
+                    managerRef.setNowPlaying()
+                }
             }
         default: ()
         }
@@ -1412,10 +1508,21 @@ class MediaPlayerManager: NSObject, AudioPlayer.Delegate {
         case .none:
             if index >= queue.count - 1 {
                 debugPrint("Reached end of queue.")
-                nowPlayingInfoCenter.nowPlayingInfo = nil
-                isPlaybackActive = false
+                audioPlayer.stop()
+                unloadStandardVideo()
+                extendedVideoPlayer.stop()
+                stopSubtitleTimer()
+                subtitleController.clear()
+                activeVideoEngine = nil
+                currentlyPlayingID = queue[0].playbackQueueID
+                pendingResumeTime = 0.0
+                pendingTotalTime = nil
+                isPlaybackActive = true
                 isPaused = true
+                invalidateMetadataCache()
+                prepareLevelVolume(for: queue[0])
                 savePlaybackPosition(at: 0.0)
+                setNowPlaying()
             } else {
                 debugPrint("Playing next file...")
                 playImmediately(queue[index + 1], addToQueue: false)
