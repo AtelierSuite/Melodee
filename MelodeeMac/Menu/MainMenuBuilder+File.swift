@@ -22,6 +22,17 @@ extension MainMenuBuilder {
             keyEquivalent: "r"
         ))
         menu.addItem(.separator())
+        menu.addItem(sharedItem(
+            "Trim.Ellipsis", action: #selector(MainWindowController.trimSelection(_:)), keyEquivalent: "t"
+        ))
+        menu.addItem(sharedItem("Trim.Paste", action: #selector(MainWindowController.pasteTrimOntoSelection(_:))))
+        menu.addItem(sharedItem(
+            "Trim.Batch.Ellipsis", action: #selector(MainWindowController.batchTrimSelection(_:))
+        ))
+        menu.addItem(sharedItem(
+            "Trim.Restore", action: #selector(MainWindowController.restoreSelectionOriginals(_:))
+        ))
+        menu.addItem(.separator())
         menu.addItem(item(
             "Browser.MoveToTrash",
             action: #selector(MainWindowController.moveSelectionToTrash(_:)),

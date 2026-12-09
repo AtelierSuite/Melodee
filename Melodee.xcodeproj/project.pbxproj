@@ -22,6 +22,7 @@
 		E4F736C02F3A010000A203FE /* VLCKit in Frameworks */ = {isa = PBXBuildFile; productRef = E4F736C12F3A010000A203FE /* VLCKit */; };
 		4D454C4F4D41430000000030 /* VLCKit in Frameworks */ = {isa = PBXBuildFile; productRef = 4D454C4F4D41430000000031 /* VLCKit */; };
 		4D454C4F4D41430000000032 /* Videoglot in Frameworks */ = {isa = PBXBuildFile; productRef = 4D454C4F4D41430000000033 /* Videoglot */; };
+		4D454C4F4D41430000000034 /* Audioglot in Frameworks */ = {isa = PBXBuildFile; productRef = 4D454C4F4D41430000000035 /* Audioglot */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXCopyFilesBuildPhase section */
@@ -110,6 +111,7 @@
 				4D454C4F4D41430000000007 /* ZIPFoundation in Frameworks */,
 				4D454C4F4D41430000000030 /* VLCKit in Frameworks */,
 				4D454C4F4D41430000000032 /* Videoglot in Frameworks */,
+				4D454C4F4D41430000000034 /* Audioglot in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -171,6 +173,7 @@
 				4D454C4F4D4143000000000A /* ZIPFoundation */,
 				4D454C4F4D41430000000031 /* VLCKit */,
 				4D454C4F4D41430000000033 /* Videoglot */,
+				4D454C4F4D41430000000035 /* Audioglot */,
 			);
 			productName = Melodee;
 			productReference = 4D454C4F4D41430000000004 /* Melodee.app */;
@@ -799,6 +802,11 @@
 			isa = XCSwiftPackageProductDependency;
 			package = A6107C010000000000000002 /* XCLocalSwiftPackageReference "Packages/Videoglot" */;
 			productName = Videoglot;
+		};
+		4D454C4F4D41430000000035 /* Audioglot */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = A6107C010000000000000001 /* XCLocalSwiftPackageReference "Packages/Audioglot" */;
+			productName = Audioglot;
 		};
 /* End XCSwiftPackageProductDependency section */
 	};

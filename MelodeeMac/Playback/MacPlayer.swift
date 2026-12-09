@@ -189,6 +189,19 @@ final class MacPlayer: NSObject {
         notifyChange()
     }
 
+    /// Loads the playing file again after it was changed in place, such as by trimming.
+    func fileDidChangeOnDisk(atPath path: String) {
+        guard let currentIndex, let currentFile,
+              FilesystemManager.normalizedPath(currentFile.path) == FilesystemManager.normalizedPath(path) else {
+            return
+        }
+        let wasPlaying = isPlaying
+        play(at: currentIndex)
+        if !wasPlaying {
+            pause()
+        }
+    }
+
     func clearQueue() {
         stop()
     }

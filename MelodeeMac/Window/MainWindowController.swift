@@ -127,6 +127,22 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
         browser.trash(browser.selectedItems)
     }
 
+    @objc func trimSelection(_ sender: Any?) {
+        browser.trim(browser.selectedItems)
+    }
+
+    @objc func pasteTrimOntoSelection(_ sender: Any?) {
+        browser.pasteTrim(onto: browser.selectedItems)
+    }
+
+    @objc func batchTrimSelection(_ sender: Any?) {
+        browser.batchTrim(browser.selectedItems)
+    }
+
+    @objc func restoreSelectionOriginals(_ sender: Any?) {
+        browser.restoreOriginals(of: browser.selectedItems)
+    }
+
     @objc func showQueue(_ sender: Any?) {
         splitViewController.nowPlayingBarViewController.toggleQueue(sender)
     }
@@ -155,6 +171,10 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
 
 extension MainWindowController: NSMenuItemValidation {
 
+    private var trimmableSelection: [FSFile] {
+        BrowserViewController.trimmableFiles(in: browser.selectedItems)
+    }
+
     func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
         let hasSelection = !browser.selectedItems.isEmpty
         switch menuItem.action {
@@ -180,6 +200,16 @@ extension MainWindowController: NSMenuItemValidation {
             return hasSelection
         case #selector(showSelectionInFinder(_:)):
             return hasSelection || browser.folderURL != nil
+        case #selector(trimSelection(_:)):
+            return browser.selectedItems.count == 1 && trimmableSelection.count == 1
+        case #selector(pasteTrimOntoSelection(_:)):
+            return !trimmableSelection.isEmpty && CopiedTrim.clipboard != nil
+        case #selector(batchTrimSelection(_:)):
+            return trimmableSelection.count > 1
+        case #selector(restoreSelectionOriginals(_:)):
+            let restorableCount = trimmableSelection.filter(MediaTrimmer.hasOriginal).count
+            menuItem.title = MacText.shared(restorableCount > 1 ? "Trim.Restore.Batch" : "Trim.Restore")
+            return restorableCount > 0
         default:
             break
         }
