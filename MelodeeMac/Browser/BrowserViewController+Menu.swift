@@ -61,6 +61,7 @@ extension BrowserViewController: NSMenuDelegate {
             menu.addItem(subtitleItem)
             menu.addItem(.separator())
         }
+        addTrimItems(to: menu, for: targets)
         if targets.contains(where: { !$0.isPlayable }) {
             add("Browser.Open", #selector(openTargets(_:)))
             menu.addItem(.separator())

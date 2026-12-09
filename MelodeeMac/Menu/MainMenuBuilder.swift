@@ -39,6 +39,10 @@ enum MainMenuBuilder {
         return item
     }
 
+    static func sharedItem(_ key: String, action: Selector?, keyEquivalent: String = "") -> NSMenuItem {
+        NSMenuItem(title: MacText.shared(key), action: action, keyEquivalent: keyEquivalent)
+    }
+
     static func formattedItem(_ key: String, action: Selector?, keyEquivalent: String = "") -> NSMenuItem {
         let title = String(format: MacText.string(key), applicationName)
         return NSMenuItem(title: title, action: action, keyEquivalent: keyEquivalent)
