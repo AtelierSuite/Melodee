@@ -35,4 +35,15 @@ enum PlaybackMode: String, CaseIterable, Identifiable {
         }
     }
     private static let mixVolumeStorageKey = "PlaybackMode.MixVolume"
+
+    /// Whether mixed mode shows playback controls in a Live Activity instead of the system's Now Playing controls.
+    static var usesLiveActivityControls: Bool {
+        get {
+            UserDefaults.standard.bool(forKey: liveActivityControlsStorageKey)
+        }
+        set {
+            UserDefaults.standard.set(newValue, forKey: liveActivityControlsStorageKey)
+        }
+    }
+    private static let liveActivityControlsStorageKey = "PlaybackMode.UsesLiveActivityControls"
 }

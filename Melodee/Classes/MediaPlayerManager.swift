@@ -102,7 +102,18 @@ class MediaPlayerManager: NSObject, AudioPlayer.Delegate {
             applyOutputVolume()
         }
     }
-    /// Shows playback controls in a Live Activity in mixed mode, where the system's Now Playing controls don't.
+    /// Whether mixed mode shows playback controls in a Live Activity instead of the system's Now Playing controls.
+    var usesLiveActivityControls: Bool = PlaybackMode.usesLiveActivityControls {
+        didSet {
+            guard usesLiveActivityControls != oldValue else { return }
+            PlaybackMode.usesLiveActivityControls = usesLiveActivityControls
+            setNowPlaying()
+        }
+    }
+    var showsLiveActivityControls: Bool {
+        playbackMode == .mixed && usesLiveActivityControls
+    }
+    /// Shows playback controls in a Live Activity in mixed mode, when chosen over the system's Now Playing controls.
     @ObservationIgnored let playbackActivity = MainActor.assumeIsolated { PlaybackActivityController() }
     /// Whether the current file looks like a podcast episode or an audiobook, for the automatic skip button mode.
     var isCurrentFileSpokenWord: Bool = false
@@ -1184,8 +1195,16 @@ class MediaPlayerManager: NSObject, AudioPlayer.Delegate {
         // Set remote command center command enable/disable
         let playing = isEnginePlaying()
         updateRemoteCommands()
-        // Set now playing info
         let albumArt = albumArt()
+        if showsLiveActivityControls {
+            // The Live Activity takes the place of the system's Now Playing controls
+            nowPlayingInfoCenter.nowPlayingInfo = nil
+            nowPlayingInfoCenter.playbackState = .stopped
+            visualizerPictureInPicture.playbackStateDidChange()
+            updatePlaybackActivity(albumArt: albumArt)
+            return
+        }
+        // Set now playing info
         var nowPlayingInfo = [String: Any]()
         nowPlayingInfo[MPMediaItemPropertyTitle] = currentlyPlayingTitle() ?? ""
         nowPlayingInfo[MPMediaItemPropertyArtist] = "Melodee"

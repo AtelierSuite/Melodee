@@ -12,7 +12,7 @@ extension MediaPlayerManager {
 
     @MainActor
     func updatePlaybackActivity(albumArt: UIImage) {
-        guard playbackMode == .mixed, isPlaybackActive else {
+        guard showsLiveActivityControls, isPlaybackActive else {
             playbackActivity.update(nil)
             return
         }

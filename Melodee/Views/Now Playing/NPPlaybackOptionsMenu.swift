@@ -21,7 +21,6 @@ struct NPPlaybackOptionsMenu: View {
                 .pickerStyle(.inline)
                 .labelsVisibility(.visible)
             PlaybackModePicker()
-                .pickerStyle(.menu)
             if mediaPlayer.isCurrentlyPlayingVideo() {
                 Menu {
                     NPSubtitleMenuContent()
