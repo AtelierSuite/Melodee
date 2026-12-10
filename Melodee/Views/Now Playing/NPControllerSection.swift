@@ -85,6 +85,7 @@ struct NPControllerSection: View {
                     }
                 }
             }
+            .animation(.smooth(duration: 0.4), value: mediaPlayer.playbackMode)
             .padding([.top, .bottom])
             .padding(.top, topPadding)
             // Below the whole width, the additional controls are a row of their own, so the list
@@ -191,7 +192,7 @@ struct NPControllerSection: View {
             .overlay(alignment: .trailing) {
                 if mediaPlayer.playbackMode == .mixed {
                     NPMixVolumeSlider()
-                        .transition(.move(edge: .trailing).combined(with: .opacity).combined(with: .scale(0.6)))
+                        .transition(.offset(x: NPMixVolumeSlider.width + 12.0).combined(with: .opacity))
                 }
             }
     }

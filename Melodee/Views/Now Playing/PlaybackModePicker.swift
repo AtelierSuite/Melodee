@@ -9,7 +9,7 @@ struct PlaybackModePicker: View {
     var body: some View {
         @Bindable var mediaPlayer = mediaPlayer
         Menu {
-            Picker(selection: $mediaPlayer.playbackMode.animation(.spring(duration: 0.45, bounce: 0.2))) {
+            Picker(selection: $mediaPlayer.playbackMode.animation(.smooth(duration: 0.4))) {
                 Label("PlaybackMode.Exclusive", systemImage: "speaker.wave.2")
                     .tag(PlaybackMode.exclusive)
                 Label("PlaybackMode.Mixed", systemImage: "square.stack.3d.up")
