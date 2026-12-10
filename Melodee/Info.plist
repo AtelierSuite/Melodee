@@ -21,6 +21,8 @@
 	<array>
 		<string>INMediaCategoryMusic</string>
 	</array>
+	<key>NSSupportsLiveActivities</key>
+	<true/>
 	<key>NSUbiquitousContainers</key>
 	<dict>
 		<key>iCloud.com.tsubuzaki.Melodee</key>

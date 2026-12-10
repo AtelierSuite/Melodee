@@ -83,17 +83,38 @@ class MediaPlayerManager: NSObject, AudioPlayer.Delegate {
             setNowPlaying()
         }
     }
-    /// Whether playback mixes with audio from other apps instead of stopping it.
-    var mixesWithOtherAudio: Bool = UserDefaults.standard.bool(forKey: MediaPlayerManager.mixesWithOtherAudioKey) {
+    /// Whether playback takes over audio, or mixes with audio from other apps.
+    var playbackMode: PlaybackMode = PlaybackMode.current {
         didSet {
-            guard mixesWithOtherAudio != oldValue else { return }
-            UserDefaults.standard.set(mixesWithOtherAudio, forKey: Self.mixesWithOtherAudioKey)
+            guard playbackMode != oldValue else { return }
+            PlaybackMode.current = playbackMode
+            applyOutputVolume()
             if isPlaybackActive, !isPaused {
                 activateAudioSession()
             }
+            setNowPlaying()
         }
     }
-    nonisolated static let mixesWithOtherAudioKey = "MixWithOtherAudio"
+    /// How loud playback is against other apps' audio in mixed mode, from 0 to 1.
+    var mixVolume: Float = PlaybackMode.mixVolume {
+        didSet {
+            PlaybackMode.mixVolume = mixVolume
+            applyOutputVolume()
+        }
+    }
+    /// Whether mixed mode shows playback controls in a Live Activity instead of the system's Now Playing controls.
+    var usesLiveActivityControls: Bool = PlaybackMode.usesLiveActivityControls {
+        didSet {
+            guard usesLiveActivityControls != oldValue else { return }
+            PlaybackMode.usesLiveActivityControls = usesLiveActivityControls
+            setNowPlaying()
+        }
+    }
+    var showsLiveActivityControls: Bool {
+        playbackMode == .mixed && usesLiveActivityControls
+    }
+    /// Shows playback controls in a Live Activity in mixed mode, when chosen over the system's Now Playing controls.
+    @ObservationIgnored let playbackActivity = MainActor.assumeIsolated { PlaybackActivityController() }
     /// Whether the current file looks like a podcast episode or an audiobook, for the automatic skip button mode.
     var isCurrentFileSpokenWord: Bool = false
 
@@ -179,6 +200,12 @@ class MediaPlayerManager: NSObject, AudioPlayer.Delegate {
         applyPlaybackSpeed()
         applyEqualizer(bands: EQBand.saved,
                        isEnabled: UserDefaults.standard.bool(forKey: NPEqualizerSheet.isEnabledKey))
+        applyOutputVolume()
+        MainActor.assumeIsolated {
+            managerRef.playbackActivity.onAction = { [weak managerRef] action in
+                managerRef?.performPlaybackActivityAction(action)
+            }
+        }
         // By default AVPlayer pauses a video when the app is backgrounded or the screen is
         // locked unless Picture in Picture is active, so keep its audio playing instead
         videoPlayer.audiovisualBackgroundPlaybackPolicy = .continuesIfPossible
@@ -743,7 +770,7 @@ class MediaPlayerManager: NSObject, AudioPlayer.Delegate {
             UIApplication.shared.beginReceivingRemoteControlEvents()
         }
         do {
-            try audioSession.setCategory(.playback, options: mixesWithOtherAudio ? [.mixWithOthers] : [])
+            try audioSession.setCategory(.playback, options: playbackMode == .mixed ? [.mixWithOthers] : [])
             try audioSession.setActive(true)
         } catch {
             debugPrint(error.localizedDescription)
@@ -876,7 +903,11 @@ class MediaPlayerManager: NSObject, AudioPlayer.Delegate {
         isPaused = true
         updateRemoteCommands()
         let pictureInPicture = visualizerPictureInPicture
-        MainActor.assumeIsolated { pictureInPicture.stop() }
+        let playbackActivity = self.playbackActivity
+        MainActor.assumeIsolated {
+            pictureInPicture.stop()
+            playbackActivity.update(nil)
+        }
     }
 
     func skipToNextTrack() {
@@ -1164,8 +1195,16 @@ class MediaPlayerManager: NSObject, AudioPlayer.Delegate {
         // Set remote command center command enable/disable
         let playing = isEnginePlaying()
         updateRemoteCommands()
-        // Set now playing info
         let albumArt = albumArt()
+        if showsLiveActivityControls {
+            // The Live Activity takes the place of the system's Now Playing controls
+            nowPlayingInfoCenter.nowPlayingInfo = nil
+            nowPlayingInfoCenter.playbackState = .stopped
+            visualizerPictureInPicture.playbackStateDidChange()
+            updatePlaybackActivity(albumArt: albumArt)
+            return
+        }
+        // Set now playing info
         var nowPlayingInfo = [String: Any]()
         nowPlayingInfo[MPMediaItemPropertyTitle] = currentlyPlayingTitle() ?? ""
         nowPlayingInfo[MPMediaItemPropertyArtist] = "Melodee"
@@ -1187,6 +1226,7 @@ class MediaPlayerManager: NSObject, AudioPlayer.Delegate {
         nowPlayingInfoCenter.nowPlayingInfo = nowPlayingInfo
         nowPlayingInfoCenter.playbackState = playing ? .playing : (isPlaybackActive ? .paused : .stopped)
         visualizerPictureInPicture.playbackStateDidChange()
+        updatePlaybackActivity(albumArt: albumArt)
     }
 
     private static func makeArtwork(from image: UIImage) -> MPMediaItemArtwork {
