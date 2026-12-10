@@ -92,12 +92,13 @@ final class PlaybackActivityController {
             let format = UIGraphicsImageRendererFormat()
             format.scale = 1.0
             format.opaque = true
-            let renderer = UIGraphicsImageRenderer(size: CGSize(width: size, height: size), format: format)
+            // Fitted rather than cropped to a square, as the artwork is shown in the app
+            let scale = min(size / image.size.width, size / image.size.height)
+            let drawSize = CGSize(width: (image.size.width * scale).rounded(),
+                                  height: (image.size.height * scale).rounded())
+            let renderer = UIGraphicsImageRenderer(size: drawSize, format: format)
             let thumbnail = renderer.image { _ in
-                let scale = max(size / image.size.width, size / image.size.height)
-                let drawSize = CGSize(width: image.size.width * scale, height: image.size.height * scale)
-                image.draw(in: CGRect(x: (size - drawSize.width) / 2.0, y: (size - drawSize.height) / 2.0,
-                                      width: drawSize.width, height: drawSize.height))
+                image.draw(in: CGRect(origin: .zero, size: drawSize))
             }
             if let data = thumbnail.jpegData(compressionQuality: 0.6), data.count <= artworkByteLimit {
                 return data

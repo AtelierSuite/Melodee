@@ -34,21 +34,38 @@ struct PlaybackLiveActivity: Widget {
                         .padding(.top, 4.0)
                 }
             } compactLeading: {
-                PlaybackArtwork(data: context.state.artwork, cornerRadius: 6.0)
-                    .frame(width: 24.0, height: 24.0)
+                CompactArtwork(data: context.state.artwork)
             } compactTrailing: {
                 Button(intent: TogglePlaybackIntent()) {
                     Image(systemName: context.state.isPaused ? "play.fill" : "pause.fill")
+                        .font(.system(size: 14.0, weight: .semibold))
                         .contentTransition(.symbolEffect(.replace))
+                        // The same size as the artwork, so both sit the same distance from the island's edges
+                        .frame(idealWidth: CompactArtwork.size, maxWidth: CompactArtwork.size,
+                               idealHeight: CompactArtwork.size, maxHeight: CompactArtwork.size)
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel(context.state.isPaused ? "PlaybackActivity.Play" : "PlaybackActivity.Pause")
             } minimal: {
-                PlaybackArtwork(data: context.state.artwork, cornerRadius: 6.0)
-                    .frame(width: 24.0, height: 24.0)
+                CompactArtwork(data: context.state.artwork)
             }
             .keylineTint(.white)
         }
+    }
+}
+
+/// The artwork in the collapsed island, which shrinks to the room the island gives it instead of being cropped.
+private struct CompactArtwork: View {
+
+    var data: Data?
+
+    static let size: CGFloat = 24.0
+
+    var body: some View {
+        PlaybackArtwork(data: data, cornerRadius: 6.0)
+            .aspectRatio(1.0, contentMode: .fit)
+            .frame(idealWidth: Self.size, maxWidth: Self.size, idealHeight: Self.size, maxHeight: Self.size)
     }
 }
 
@@ -62,16 +79,17 @@ private struct PlaybackArtwork: View {
             if let data, let image = UIImage(data: data) {
                 Image(uiImage: image)
                     .resizable()
-                    .scaledToFill()
+                    .scaledToFit()
+                    .clipShape(RoundedRectangle(cornerRadius: cornerRadius))
             } else {
                 ZStack {
                     Color.gray.opacity(0.4)
                     Image(systemName: "music.note")
                         .foregroundStyle(.white.opacity(0.8))
                 }
+                .clipShape(RoundedRectangle(cornerRadius: cornerRadius))
             }
         }
-        .clipShape(RoundedRectangle(cornerRadius: cornerRadius))
         .accessibilityHidden(true)
     }
 }
