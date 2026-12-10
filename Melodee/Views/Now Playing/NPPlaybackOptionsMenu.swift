@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// Opens the equalizer, evens out loudness between tracks, and chooses whether the previous and next buttons
-/// change tracks or skip within the file.
+/// change tracks or skip within the file, and chooses whether playback mixes with other apps' audio.
 struct NPPlaybackOptionsMenu: View {
 
     @Environment(MediaPlayerManager.self) var mediaPlayer
@@ -10,6 +10,7 @@ struct NPPlaybackOptionsMenu: View {
     @State private var isLevelVolumePresented: Bool = false
 
     var body: some View {
+        @Bindable var mediaPlayer = mediaPlayer
         Menu {
             Button("Equalizer", systemImage: "slider.vertical.3") {
                 isEqualizerPresented = true
@@ -20,6 +21,8 @@ struct NPPlaybackOptionsMenu: View {
             SkipButtonModePicker()
                 .pickerStyle(.inline)
                 .labelsVisibility(.visible)
+            Toggle("MixWithOtherAudio", systemImage: "square.stack.3d.up",
+                   isOn: $mediaPlayer.mixesWithOtherAudio)
             if mediaPlayer.isCurrentlyPlayingVideo() {
                 Menu {
                     NPSubtitleMenuContent()

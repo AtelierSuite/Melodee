@@ -83,6 +83,17 @@ class MediaPlayerManager: NSObject, AudioPlayer.Delegate {
             setNowPlaying()
         }
     }
+    /// Whether playback mixes with audio from other apps instead of stopping it.
+    var mixesWithOtherAudio: Bool = UserDefaults.standard.bool(forKey: MediaPlayerManager.mixesWithOtherAudioKey) {
+        didSet {
+            guard mixesWithOtherAudio != oldValue else { return }
+            UserDefaults.standard.set(mixesWithOtherAudio, forKey: Self.mixesWithOtherAudioKey)
+            if isPlaybackActive, !isPaused {
+                activateAudioSession()
+            }
+        }
+    }
+    nonisolated static let mixesWithOtherAudioKey = "MixWithOtherAudio"
     /// Whether the current file looks like a podcast episode or an audiobook, for the automatic skip button mode.
     var isCurrentFileSpokenWord: Bool = false
 
@@ -732,7 +743,7 @@ class MediaPlayerManager: NSObject, AudioPlayer.Delegate {
             UIApplication.shared.beginReceivingRemoteControlEvents()
         }
         do {
-            try audioSession.setCategory(AVAudioSession.Category.playback)
+            try audioSession.setCategory(.playback, options: mixesWithOtherAudio ? [.mixWithOthers] : [])
             try audioSession.setActive(true)
         } catch {
             debugPrint(error.localizedDescription)
