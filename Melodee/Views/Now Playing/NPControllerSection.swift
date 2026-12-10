@@ -48,7 +48,7 @@ struct NPControllerSection: View {
                 switch layout {
                 case .stacked:
                     VStack(alignment: .center, spacing: 16.0) {
-                        artwork
+                        artworkWithMixVolume
                             .frame(maxWidth: .infinity)
                             .padding(.bottom, 4.0)
                         trackDetails
@@ -58,8 +58,8 @@ struct NPControllerSection: View {
                 case .artworkBesideDetails(let artworkSize):
                     VStack(alignment: .center, spacing: 16.0) {
                         HStack(alignment: .center, spacing: 16.0) {
-                            artwork
-                                .frame(width: artworkFrame(fitting: artworkSize).width,
+                            artworkWithMixVolume
+                                .frame(width: artworkFrame(fitting: artworkSize).width + mixVolumeWidth,
                                        height: artworkFrame(fitting: artworkSize).height)
                             trackDetails
                                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -69,8 +69,8 @@ struct NPControllerSection: View {
                     }
                 case .artworkBesideControls(let artworkSize):
                     HStack(alignment: .center, spacing: 32.0) {
-                        artwork
-                            .frame(width: artworkFrame(fitting: artworkSize).width,
+                        artworkWithMixVolume
+                            .frame(width: artworkFrame(fitting: artworkSize).width + mixVolumeWidth,
                                    height: artworkFrame(fitting: artworkSize).height)
                         VStack(alignment: .center, spacing: 16.0) {
                             trackDetails
@@ -182,6 +182,23 @@ struct NPControllerSection: View {
         .aspectRatio(artworkAspectRatio, contentMode: .fit)
         .shadow(color: .black.opacity(0.1), radius: 10.0)
         .transition(.slide.animation(.default))
+    }
+
+    /// The artwork, with the mix volume slider beside it in mixed mode.
+    var artworkWithMixVolume: some View {
+        artwork
+            .padding(.trailing, mixVolumeWidth)
+            .overlay(alignment: .trailing) {
+                if mediaPlayer.playbackMode == .mixed {
+                    NPMixVolumeSlider()
+                        .transition(.move(edge: .trailing).combined(with: .opacity).combined(with: .scale(0.6)))
+                }
+            }
+    }
+
+    /// Room taken beside the artwork by the mix volume slider.
+    var mixVolumeWidth: CGFloat {
+        mediaPlayer.playbackMode == .mixed ? NPMixVolumeSlider.width + 12.0 : 0.0
     }
 
     /// The artwork's shape: square, or the video's own shape so it isn't boxed in with empty space around it.

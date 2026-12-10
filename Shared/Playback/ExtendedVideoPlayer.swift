@@ -168,6 +168,17 @@ final class ExtendedVideoPlayer: NSObject {
         }
     }
 
+    /// How loud the video plays, from 0 to 1.
+    var volume: Float = 1.0 {
+        didSet {
+            applyVolume()
+        }
+    }
+
+    private func applyVolume() {
+        player?.audio?.volume = Int32((volume * 100.0).rounded())
+    }
+
     /// Sets the playback speed for now, where 1 is normal speed, such as while seeking.
     func setRate(_ rate: Float) {
         player?.rate = rate
@@ -253,6 +264,7 @@ final class ExtendedVideoPlayer: NSObject {
         }
         player.media = media
         player.rate = defaultRate
+        applyVolume()
         if playsWhenReady {
             player.play()
         }
@@ -311,6 +323,7 @@ extension ExtendedVideoPlayer: VLCMediaPlayerDelegate {
             switch newState {
             case .playing:
                 self.hasStartedPlaying = true
+                self.applyVolume()
                 self.invalidatePictureInPicturePlaybackState()
                 self.onPausedChanged?(false)
                 self.reportVideoSizeIfNeeded(for: player)

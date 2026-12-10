@@ -23,6 +23,7 @@
 		4D454C4F4D41430000000030 /* VLCKit in Frameworks */ = {isa = PBXBuildFile; productRef = 4D454C4F4D41430000000031 /* VLCKit */; };
 		4D454C4F4D41430000000032 /* Videoglot in Frameworks */ = {isa = PBXBuildFile; productRef = 4D454C4F4D41430000000033 /* Videoglot */; };
 		4D454C4F4D41430000000034 /* Audioglot in Frameworks */ = {isa = PBXBuildFile; productRef = 4D454C4F4D41430000000035 /* Audioglot */; };
+		4D454C4F5749440000000012 /* MelodeeMixer.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 4D454C4F5749440000000001 /* MelodeeMixer.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 /* End PBXBuildFile section */
 
 /* Begin PBXCopyFilesBuildPhase section */
@@ -36,11 +37,33 @@
 			name = "Embed Frameworks";
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		4D454C4F5749440000000013 /* Embed Foundation Extensions */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 13;
+			files = (
+				4D454C4F5749440000000012 /* MelodeeMixer.appex in Embed Foundation Extensions */,
+			);
+			name = "Embed Foundation Extensions";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXCopyFilesBuildPhase section */
+
+/* Begin PBXContainerItemProxy section */
+		4D454C4F5749440000000014 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = E4A4D63F2AAEF11F0062D12C /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 4D454C4F5749440000000008;
+			remoteInfo = MelodeeMixer;
+		};
+/* End PBXContainerItemProxy section */
 
 /* Begin PBXFileReference section */
 		E4A4D6472AAEF11F0062D12C /* Melodee.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Melodee.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		4D454C4F4D41430000000004 /* Melodee.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Melodee.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		4D454C4F5749440000000001 /* MelodeeMixer.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = MelodeeMixer.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
@@ -57,6 +80,13 @@
 				Info.plist,
 			);
 			target = 4D454C4F4D4143000000000F /* Melodee for Mac */;
+		};
+		4D454C4F5749440000000003 /* Exceptions for "MelodeeMixer" folder in "MelodeeMixer" target */ = {
+			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			membershipExceptions = (
+				Info.plist,
+			);
+			target = 4D454C4F5749440000000008 /* MelodeeMixer */;
 		};
 /* End PBXFileSystemSynchronizedBuildFileExceptionSet section */
 
@@ -80,6 +110,19 @@
 		4D454C4F4D41430000000001 /* Shared */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
 			path = Shared;
+			sourceTree = "<group>";
+		};
+		4D454C4F5749440000000002 /* MelodeeMixer */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			exceptions = (
+				4D454C4F5749440000000003 /* Exceptions for "MelodeeMixer" folder in "MelodeeMixer" target */,
+			);
+			path = MelodeeMixer;
+			sourceTree = "<group>";
+		};
+		4D454C4F5749440000000004 /* PlaybackActivity */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = PlaybackActivity;
 			sourceTree = "<group>";
 		};
 /* End PBXFileSystemSynchronizedRootGroup section */
@@ -115,6 +158,13 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		4D454C4F5749440000000006 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
@@ -124,6 +174,8 @@
 				E45DF2542E21E47C0010814B /* Melodee */,
 				4D454C4F4D41430000000002 /* MelodeeMac */,
 				4D454C4F4D41430000000001 /* Shared */,
+				4D454C4F5749440000000004 /* PlaybackActivity */,
+				4D454C4F5749440000000002 /* MelodeeMixer */,
 				E4FDF15F2DD8B67E008BF313 /* Frameworks */,
 				E4A4D6482AAEF11F0062D12C /* Products */,
 			);
@@ -134,6 +186,7 @@
 			children = (
 				E4A4D6472AAEF11F0062D12C /* Melodee.app */,
 				4D454C4F4D41430000000004 /* Melodee.app */,
+				4D454C4F5749440000000001 /* MelodeeMixer.appex */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -188,14 +241,17 @@
 				E4A4D6442AAEF11F0062D12C /* Frameworks */,
 				E4A4D6452AAEF11F0062D12C /* Resources */,
 				E4FDF1632DD8B69D008BF313 /* Embed Frameworks */,
+				4D454C4F5749440000000013 /* Embed Foundation Extensions */,
 			);
 			buildRules = (
 			);
 			dependencies = (
+				4D454C4F5749440000000015 /* PBXTargetDependency */,
 			);
 			fileSystemSynchronizedGroups = (
 				E45DF2542E21E47C0010814B /* Melodee */,
 				4D454C4F4D41430000000001 /* Shared */,
+				4D454C4F5749440000000004 /* PlaybackActivity */,
 			);
 			name = Melodee;
 			packageProductDependencies = (
@@ -213,6 +269,29 @@
 			productReference = E4A4D6472AAEF11F0062D12C /* Melodee.app */;
 			productType = "com.apple.product-type.application";
 		};
+		4D454C4F5749440000000008 /* MelodeeMixer */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 4D454C4F5749440000000009 /* Build configuration list for PBXNativeTarget "MelodeeMixer" */;
+			buildPhases = (
+				4D454C4F5749440000000005 /* Sources */,
+				4D454C4F5749440000000006 /* Frameworks */,
+				4D454C4F5749440000000007 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			fileSystemSynchronizedGroups = (
+				4D454C4F5749440000000002 /* MelodeeMixer */,
+				4D454C4F5749440000000004 /* PlaybackActivity */,
+			);
+			name = MelodeeMixer;
+			packageProductDependencies = (
+			);
+			productName = MelodeeMixer;
+			productReference = 4D454C4F5749440000000001 /* MelodeeMixer.appex */;
+			productType = "com.apple.product-type.app-extension";
+		};
 /* End PBXNativeTarget section */
 
 /* Begin PBXProject section */
@@ -228,6 +307,9 @@
 					};
 					4D454C4F4D4143000000000F = {
 						CreatedOnToolsVersion = 26.0;
+					};
+					4D454C4F5749440000000008 = {
+						CreatedOnToolsVersion = 27.3;
 					};
 				};
 			};
@@ -261,6 +343,7 @@
 			targets = (
 				E4A4D6462AAEF11F0062D12C /* Melodee */,
 				4D454C4F4D4143000000000F /* Melodee for Mac */,
+				4D454C4F5749440000000008 /* MelodeeMixer */,
 			);
 		};
 /* End PBXProject section */
@@ -274,6 +357,13 @@
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 		4D454C4F4D4143000000000E /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		4D454C4F5749440000000007 /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
@@ -342,7 +432,22 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		4D454C4F5749440000000005 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		4D454C4F5749440000000015 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 4D454C4F5749440000000008 /* MelodeeMixer */;
+			targetProxy = 4D454C4F5749440000000014 /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
 
 /* Begin XCBuildConfiguration section */
 		E4A4D6542AAEF1200062D12C /* Debug */ = {
@@ -633,6 +738,58 @@
 			};
 			name = Release;
 		};
+		4D454C4F5749440000000010 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = MelodeeMixer/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = Melodee;
+				INFOPLIST_KEY_NSHumanReadableCopyright = "";
+				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 3.2.3;
+				PRODUCT_BUNDLE_IDENTIFIER = com.tsubuzaki.Melodee.Mixer;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SKIP_INSTALL = YES;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 6.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		4D454C4F5749440000000011 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = MelodeeMixer/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = Melodee;
+				INFOPLIST_KEY_NSHumanReadableCopyright = "";
+				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 3.2.3;
+				PRODUCT_BUNDLE_IDENTIFIER = com.tsubuzaki.Melodee.Mixer;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SKIP_INSTALL = YES;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 6.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
@@ -659,6 +816,15 @@
 			buildConfigurations = (
 				4D454C4F4D41430000000011 /* Debug */,
 				4D454C4F4D41430000000012 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		4D454C4F5749440000000009 /* Build configuration list for PBXNativeTarget "MelodeeMixer" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				4D454C4F5749440000000010 /* Debug */,
+				4D454C4F5749440000000011 /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
