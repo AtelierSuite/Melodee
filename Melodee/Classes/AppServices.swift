@@ -33,5 +33,9 @@ final class AppServices {
         let playbackSuggestions = PlaybackSuggestions(mediaPlayer: mediaPlayerManager)
         self.playbackSuggestions = playbackSuggestions
         playbackSuggestions.update()
+        if #available(iOS 27.3, visionOS 27.3, *) {
+            MelodeeIOSSiriBridge.shared.register()
+            SiriLibraryStore.shared.scheduleReindex()
+        }
     }
 }
