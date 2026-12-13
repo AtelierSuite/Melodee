@@ -78,6 +78,9 @@ class ExternalFoldersManager {
             )
             // Don't add duplicates
             if let existing = bookmarks.first(where: { $0.name == url.lastPathComponent }) {
+                if resolvedURLs[existing.id] == nil {
+                    resolvedURLs[existing.id] = url
+                }
                 return existing
             }
             let bookmark = ExternalFolderBookmark(
@@ -85,6 +88,7 @@ class ExternalFoldersManager {
                 bookmarkData: bookmarkData
             )
             bookmarks.append(bookmark)
+            resolvedURLs[bookmark.id] = url
             saveBookmarks()
             return bookmark
         } catch {
@@ -180,7 +184,9 @@ class ExternalFoldersManager {
             bookmarks = [bookmark]
             saveBookmarks()
             UserDefaults.standard.removeObject(forKey: legacyStorageKey)
-            _ = url.startAccessingSecurityScopedResource()
+            if url.startAccessingSecurityScopedResource() {
+                resolvedURLs[bookmark.id] = url
+            }
         } catch {
             debugPrint("Failed to migrate old bookmark: \(error)")
             UserDefaults.standard.removeObject(forKey: legacyStorageKey)

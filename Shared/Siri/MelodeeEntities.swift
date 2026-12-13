@@ -102,7 +102,10 @@ struct MediaFileEntityQuery: IndexedEntityQuery {
     }
 
     func reindexAllEntities(indexDescription: CSSearchableIndexDescription) async throws {
-        let items = await MainActor.run { SiriLibraryStore.shared.allMediaEntities() }
+        let roots = await MainActor.run { SiriLibraryStore.shared.libraryRoots() }
+        let items = await Task.detached(priority: .utility) {
+            SiriLibraryStore.scanLibrary(roots: roots, includeMedia: true).media
+        }.value
         try await CSSearchableIndex.default().indexAppEntities(items)
     }
 }
@@ -165,7 +168,10 @@ struct LibraryFolderEntityQuery: IndexedEntityQuery {
     }
 
     func reindexAllEntities(indexDescription: CSSearchableIndexDescription) async throws {
-        let items = await MainActor.run { SiriLibraryStore.shared.allFolderEntities() }
+        let roots = await MainActor.run { SiriLibraryStore.shared.libraryRoots() }
+        let items = await Task.detached(priority: .utility) {
+            SiriLibraryStore.scanLibrary(roots: roots, includeMedia: false).folders
+        }.value
         try await CSSearchableIndex.default().indexAppEntities(items)
     }
 }

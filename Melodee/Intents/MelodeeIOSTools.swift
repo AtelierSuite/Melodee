@@ -60,10 +60,13 @@ struct PlaylistEntityQuery: IndexedEntityQuery {
     }
 
     func reindexAllEntities(indexDescription: CSSearchableIndexDescription) async throws {
-        let items = await MainActor.run {
+        let roots = await MainActor.run {
             MelodeeIOSSiriBridge.shared.ensureStarted()
-            return MelodeeIOSSiriBridge.shared.allPlaylistEntities()
+            return SiriLibraryStore.shared.libraryRoots()
         }
+        let items = await Task.detached(priority: .utility) {
+            MelodeeIOSSiriBridge.allPlaylistEntities(roots: roots)
+        }.value
         try await CSSearchableIndex.default().indexAppEntities(items)
     }
 }

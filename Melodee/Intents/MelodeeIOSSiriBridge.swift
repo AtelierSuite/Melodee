@@ -15,8 +15,8 @@ final class MelodeeIOSSiriBridge: SiriPlaybackControlling {
             fileManager: AppServices.shared.fileManager,
             externalFolders: AppServices.shared.externalFoldersManager
         )
-        SiriLibraryStore.shared.onReindexPlatformEntities = { [weak self] in
-            await self?.reindexAllPlaylists()
+        SiriLibraryStore.shared.onReindexPlatformEntities = { roots in
+            await Self.reindexAllPlaylists(roots: roots)
         }
     }
 
@@ -125,49 +125,70 @@ final class MelodeeIOSSiriBridge: SiriPlaybackControlling {
     // MARK: - Playlists
 
     func playlistEntity(forURL url: URL) -> PlaylistEntity? {
+        Self.playlistEntity(forURL: url, roots: SiriLibraryStore.shared.libraryRoots())
+    }
+
+    nonisolated static func playlistEntity(forURL url: URL, roots: [SiriLibraryStore.LibraryRoot]) -> PlaylistEntity? {
         guard PlaylistManager.isPlaylistFile(url),
               let playlist = PlaylistManager.load(from: url) else { return nil }
         let path = url.path(percentEncoded: false)
-        let folderName = SiriLibraryStore.shared.folderDisplayName(for: url.deletingLastPathComponent())
+        let folderName = SiriLibraryStore.folderDisplayName(for: url.deletingLastPathComponent(), roots: roots)
         return PlaylistEntity(
-            id: SiriLibraryStore.shared.stableID(forPath: path),
+            id: SiriLibraryStore.stableID(forPath: path, roots: roots),
             name: playlist.name,
             folderName: folderName,
             trackCount: playlist.files.count
         )
     }
 
-    func allPlaylistEntities() -> [PlaylistEntity] {
-        let fileManager = AppServices.shared.fileManager
+    nonisolated static func allPlaylistEntities(roots: [SiriLibraryStore.LibraryRoot]) -> [PlaylistEntity] {
+        let fileManager = FileManager.default
         var seen = Set<String>()
         var results: [PlaylistEntity] = []
 
-        func walk(_ directoryURL: URL) {
-            for object in fileManager.files(in: directoryURL, recursive: false) {
-                if let dir = object as? FSDirectory {
-                    walk(URL(filePath: dir.path))
-                } else if let file = object as? FSFile, PlaylistManager.isPlaylistFile(file) {
-                    let id = SiriLibraryStore.shared.stableID(forPath: file.path)
+        func walk(_ directoryURL: URL, isRoot: Bool) {
+            guard !Task.isCancelled else { return }
+            guard let contents = try? fileManager.contentsOfDirectory(
+                at: directoryURL,
+                includingPropertiesForKeys: [.isRegularFileKey, .isDirectoryKey],
+                options: []
+            ) else { return }
+            for url in contents {
+                guard !Task.isCancelled else { return }
+                if (isRoot && url.hasDirectoryPath && url.lastPathComponent == ".Trash") || TrimBackups.isBackup(url) {
+                    continue
+                }
+                if url.hasDirectoryPath {
+                    walk(url, isRoot: false)
+                } else {
+                    let resolvedURL = SiriLibraryStore.unwrappedICloudURL(for: url)
+                    guard PlaylistManager.isPlaylistFile(resolvedURL) else { continue }
+                    let id = SiriLibraryStore.stableID(forPath: resolvedURL.path(percentEncoded: false), roots: roots)
                     guard seen.insert(id).inserted,
-                          let entity = playlistEntity(forURL: URL(filePath: file.path)) else { continue }
+                          let entity = playlistEntity(forURL: resolvedURL, roots: roots) else { continue }
                     results.append(entity)
                 }
             }
         }
 
-        for root in SiriLibraryStore.shared.libraryRoots() {
-            walk(root.url)
+        for root in roots where !Task.isCancelled {
+            walk(root.url, isRoot: true)
         }
         return results
     }
 
-    func reindexAllPlaylists() async {
-        let playlists = allPlaylistEntities()
+    nonisolated static func reindexAllPlaylists(roots: [SiriLibraryStore.LibraryRoot]) async {
+        let playlists = allPlaylistEntities(roots: roots)
+        guard !Task.isCancelled else { return }
         try? await CSSearchableIndex.default().indexAppEntities(playlists)
     }
 
     func reindexPlaylist(at url: URL) async {
-        guard let entity = playlistEntity(forURL: url) else { return }
+        let roots = SiriLibraryStore.shared.libraryRoots()
+        let entity = await Task.detached(priority: .utility) {
+            Self.playlistEntity(forURL: url, roots: roots)
+        }.value
+        guard let entity else { return }
         try? await CSSearchableIndex.default().indexAppEntities([entity])
     }
 }

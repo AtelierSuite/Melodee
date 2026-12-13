@@ -5,7 +5,7 @@ import SFBAudioEngine
 
 /// Stable identifier encoding and Spotlight indexing for Melodee's library files, folders, and playlists.
 @MainActor
-final class SiriLibraryStore: Sendable {
+final class SiriLibraryStore {
 
     static let shared = SiriLibraryStore()
 
@@ -38,7 +38,7 @@ final class SiriLibraryStore: Sendable {
         }
         if let external = externalFolders {
             for bookmark in external.bookmarks {
-                if let url = external.resolveBookmark(bookmark) {
+                if let url = external.resolvedURLs[bookmark.id] ?? external.resolveBookmark(bookmark) {
                     roots.append(LibraryRoot(
                         prefix: "external:\(bookmark.id.uuidString):",
                         locationLabel: bookmark.name,
@@ -53,8 +53,12 @@ final class SiriLibraryStore: Sendable {
     // MARK: - Stable Identifiers
 
     func stableID(forPath path: String) -> String {
+        Self.stableID(forPath: path, roots: libraryRoots())
+    }
+
+    nonisolated static func stableID(forPath path: String, roots: [LibraryRoot]) -> String {
         let normalized = FilesystemManager.normalizedPath(path)
-        for root in libraryRoots() {
+        for root in roots {
             let rootPath = FilesystemManager.normalizedPath(root.url.path(percentEncoded: false))
             if normalized == rootPath {
                 return root.prefix
@@ -69,8 +73,12 @@ final class SiriLibraryStore: Sendable {
     }
 
     func locationLabel(forPath path: String) -> String {
+        Self.locationLabel(forPath: path, roots: libraryRoots())
+    }
+
+    nonisolated static func locationLabel(forPath path: String, roots: [LibraryRoot]) -> String {
         let normalized = FilesystemManager.normalizedPath(path)
-        for root in libraryRoots() {
+        for root in roots {
             let rootPath = FilesystemManager.normalizedPath(root.url.path(percentEncoded: false))
             let rootWithSlash = rootPath.hasSuffix("/") ? rootPath : rootPath + "/"
             if normalized == rootPath || normalized.hasPrefix(rootWithSlash) {
@@ -98,7 +106,7 @@ final class SiriLibraryStore: Sendable {
             let relative = String(remainder[remainder.index(after: colonIndex)...])
             guard let uuid = UUID(uuidString: uuidString),
                   let bookmark = externalFolders?.bookmark(with: uuid),
-                  let rootURL = externalFolders?.resolveBookmark(bookmark) else { return nil }
+                  let rootURL = externalFolders?.resolvedURLs[uuid] ?? externalFolders?.resolveBookmark(bookmark) else { return nil }
             return relative.isEmpty ? rootURL : rootURL.appending(path: relative)
         }
         if id.hasPrefix("path:") {
@@ -127,6 +135,11 @@ final class SiriLibraryStore: Sendable {
 
     @available(iOS 27.3, macOS 27.3, visionOS 27.3, *)
     func mediaEntity(for file: FSFile) -> MediaFileEntity? {
+        Self.mediaEntity(for: file, roots: libraryRoots())
+    }
+
+    @available(iOS 27.3, macOS 27.3, visionOS 27.3, *)
+    nonisolated static func mediaEntity(for file: FSFile, roots: [LibraryRoot]) -> MediaFileEntity? {
         guard file.isPlayableMedia() else { return nil }
         let evicted = file.isEvicted()
         let audio = (!evicted && file.type == .audio) ? AudioFile.read(for: file) : nil
@@ -135,7 +148,7 @@ final class SiriLibraryStore: Sendable {
         let album = audio?.albumTitle?.trimmingCharacters(in: .whitespacesAndNewlines).nonEmpty
         let genre = audio?.genre?.trimmingCharacters(in: .whitespacesAndNewlines).nonEmpty
         return MediaFileEntity(
-            id: stableID(forPath: file.path),
+            id: stableID(forPath: file.path, roots: roots),
             title: title,
             fileName: file.name,
             artist: artist,
@@ -155,19 +168,24 @@ final class SiriLibraryStore: Sendable {
         guard FileManager.default.fileExists(atPath: path, isDirectory: &isDir), isDir.boolValue else {
             return nil
         }
+        let roots = libraryRoots()
         let mediaCount = fileManager.playableFiles(in: folderURL).count
-        let displayName = folderDisplayName(for: folderURL)
+        let displayName = Self.folderDisplayName(for: folderURL, roots: roots)
         return LibraryFolderEntity(
-            id: stableID(forPath: path),
+            id: Self.stableID(forPath: path, roots: roots),
             name: displayName,
-            location: locationLabel(forPath: path),
+            location: Self.locationLabel(forPath: path, roots: roots),
             trackCount: mediaCount
         )
     }
 
     func folderDisplayName(for folderURL: URL) -> String {
+        Self.folderDisplayName(for: folderURL, roots: libraryRoots())
+    }
+
+    nonisolated static func folderDisplayName(for folderURL: URL, roots: [LibraryRoot]) -> String {
         let normalized = FilesystemManager.normalizedPath(folderURL.path(percentEncoded: false))
-        for root in libraryRoots() {
+        for root in roots {
             let rootPath = FilesystemManager.normalizedPath(root.url.path(percentEncoded: false))
             if normalized == rootPath {
                 return root.locationLabel
@@ -176,71 +194,25 @@ final class SiriLibraryStore: Sendable {
         return folderURL.lastPathComponent
     }
 
-    // MARK: - Library Enumeration
-
-    @available(iOS 27.3, macOS 27.3, visionOS 27.3, *)
-    func allMediaEntities() -> [MediaFileEntity] {
-        guard let fileManager else { return [] }
-        var seen = Set<String>()
-        var entities: [MediaFileEntity] = []
-        for root in libraryRoots() {
-            for file in fileManager.playableFiles(in: root.url) {
-                let id = stableID(forPath: file.path)
-                guard seen.insert(id).inserted, let entity = mediaEntity(for: file) else { continue }
-                entities.append(entity)
-            }
-        }
-        return entities
-    }
-
-    @available(iOS 27.3, macOS 27.3, visionOS 27.3, *)
-    func allFolderEntities() -> [LibraryFolderEntity] {
-        guard let fileManager else { return [] }
-        var seen = Set<String>()
-        var results: [LibraryFolderEntity] = []
-
-        func collect(_ url: URL) {
-            let path = url.path(percentEncoded: false)
-            let id = stableID(forPath: path)
-            guard seen.insert(id).inserted else { return }
-            let children = fileManager.files(in: url, recursive: false)
-            let mediaCount = fileManager.playableFiles(in: url).count
-            if mediaCount > 0 {
-                results.append(LibraryFolderEntity(
-                    id: id,
-                    name: folderDisplayName(for: url),
-                    location: locationLabel(forPath: path),
-                    trackCount: mediaCount
-                ))
-            }
-            for child in children {
-                if let dir = child as? FSDirectory {
-                    collect(URL(filePath: dir.path))
-                }
-            }
-        }
-
-        for root in libraryRoots() {
-            collect(root.url)
-        }
-        return results
-    }
-
     // MARK: - Spotlight Indexing
 
     func scheduleReindex() {
         guard #available(iOS 27.3, macOS 27.3, visionOS 27.3, *) else { return }
         indexTask?.cancel()
-        indexTask = Task(priority: .utility) { [weak self] in
-            guard let self else { return }
-            await self.reindexAll()
+        let roots = libraryRoots()
+        let reindexPlatform = onReindexPlatformEntities
+        indexTask = Task.detached(priority: .utility) {
+            await Self.reindexAll(roots: roots, reindexPlatform: reindexPlatform)
         }
     }
 
     @available(iOS 27.3, macOS 27.3, visionOS 27.3, *)
-    func reindexAll() async {
-        let media = allMediaEntities()
-        let folders = allFolderEntities()
+    nonisolated static func reindexAll(
+        roots: [LibraryRoot],
+        reindexPlatform: (@Sendable ([LibraryRoot]) async -> Void)?
+    ) async {
+        let (media, folders) = scanLibrary(roots: roots, includeMedia: true)
+        guard !Task.isCancelled else { return }
         let index = CSSearchableIndex.default()
         do {
             try await index.indexAppEntities(media)
@@ -248,19 +220,120 @@ final class SiriLibraryStore: Sendable {
         } catch {
             debugPrint("Siri Spotlight indexing failed: \(error.localizedDescription)")
         }
-        await reindexPlatformEntities()
+        guard !Task.isCancelled else { return }
+        await reindexPlatform?(roots)
     }
 
     @available(iOS 27.3, macOS 27.3, visionOS 27.3, *)
     func reindexMediaFile(_ file: FSFile) async {
-        guard let entity = mediaEntity(for: file) else { return }
+        let roots = libraryRoots()
+        let entity = await Task.detached(priority: .utility) {
+            Self.mediaEntity(for: file, roots: roots)
+        }.value
+        guard let entity else { return }
         try? await CSSearchableIndex.default().indexAppEntities([entity])
     }
 
-    var onReindexPlatformEntities: (@MainActor () async -> Void)?
+    var onReindexPlatformEntities: (@Sendable ([LibraryRoot]) async -> Void)?
+}
 
-    private func reindexPlatformEntities() async {
-        await onReindexPlatformEntities?()
+extension SiriLibraryStore {
+
+    @available(iOS 27.3, macOS 27.3, visionOS 27.3, *)
+    nonisolated static func scanLibrary(
+        roots: [LibraryRoot],
+        includeMedia: Bool = true
+    ) -> (media: [MediaFileEntity], folders: [LibraryFolderEntity]) {
+        var state = LibraryScanState(roots: roots, includeMedia: includeMedia)
+        for root in roots where !Task.isCancelled {
+            _ = state.walk(root.url, isRoot: true)
+        }
+        return (state.mediaEntities, state.folderEntities)
+    }
+
+    nonisolated static func unwrappedICloudURL(for url: URL) -> URL {
+        var fileName = url.lastPathComponent
+        if fileName.hasPrefix(".") && fileName.hasSuffix(".icloud") {
+            let fromIndex = fileName.index(fileName.startIndex, offsetBy: 1)
+            let toIndex = fileName.index(fileName.endIndex, offsetBy: -7)
+            fileName = String(fileName[fromIndex..<toIndex])
+            return url.deletingLastPathComponent().appending(path: fileName)
+        }
+        return url
+    }
+}
+
+@available(iOS 27.3, macOS 27.3, visionOS 27.3, *)
+private struct LibraryScanState {
+    let roots: [SiriLibraryStore.LibraryRoot]
+    let includeMedia: Bool
+    var seenMedia = Set<String>()
+    var seenFolders = Set<String>()
+    var mediaEntities: [MediaFileEntity] = []
+    var folderEntities: [LibraryFolderEntity] = []
+
+    mutating func walk(_ directoryURL: URL, isRoot: Bool) -> Int {
+        guard !Task.isCancelled else { return 0 }
+        let path = directoryURL.path(percentEncoded: false)
+        let folderID = SiriLibraryStore.stableID(forPath: path, roots: roots)
+        guard seenFolders.insert(folderID).inserted else { return 0 }
+        guard let contents = try? FileManager.default.contentsOfDirectory(
+            at: directoryURL,
+            includingPropertiesForKeys: [.isRegularFileKey, .isDirectoryKey],
+            options: []
+        ) else { return 0 }
+
+        var trackCount = 0
+        var subdirectories: [URL] = []
+
+        for url in contents {
+            guard !Task.isCancelled else { return trackCount }
+            if (isRoot && url.hasDirectoryPath && url.lastPathComponent == ".Trash") || TrimBackups.isBackup(url) {
+                continue
+            }
+            if url.hasDirectoryPath {
+                subdirectories.append(url)
+            } else if recordPlayableFile(at: url) {
+                trackCount += 1
+            }
+        }
+
+        for subdir in subdirectories {
+            trackCount += walk(subdir, isRoot: false)
+        }
+
+        if trackCount > 0 {
+            folderEntities.append(LibraryFolderEntity(
+                id: folderID,
+                name: SiriLibraryStore.folderDisplayName(for: directoryURL, roots: roots),
+                location: SiriLibraryStore.locationLabel(forPath: path, roots: roots),
+                trackCount: trackCount
+            ))
+        }
+        return trackCount
+    }
+
+    private mutating func recordPlayableFile(at url: URL) -> Bool {
+        let resolvedURL = SiriLibraryStore.unwrappedICloudURL(for: url)
+        let ext = resolvedURL.pathExtension.lowercased()
+        let fileType = FilesystemManager.fileType(forExtension: ext)
+        guard fileType == .audio || fileType == .video else { return false }
+        guard includeMedia else { return true }
+
+        let filePath = resolvedURL.path(percentEncoded: false)
+        let fileID = SiriLibraryStore.stableID(forPath: filePath, roots: roots)
+        guard seenMedia.insert(fileID).inserted else { return true }
+
+        let file = FSFile(
+            name: resolvedURL.deletingPathExtension().lastPathComponent,
+            extension: ext,
+            path: filePath,
+            type: fileType
+        )
+        if let entity = SiriLibraryStore.mediaEntity(for: file, roots: roots) {
+            mediaEntities.append(entity)
+        }
+        return true
     }
 }
 
