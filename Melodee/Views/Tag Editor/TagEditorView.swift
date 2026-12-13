@@ -61,6 +61,7 @@ struct TagEditorView: View {
         .task {
             await readAllTagData()
         }
+        .melodeeOnscreenMediaFile(files.count == 1 ? files.first : nil)
         .onChange(of: selectedAlbumArt) { _, _ in
             Task {
                 if let selectedAlbumArt = selectedAlbumArt,

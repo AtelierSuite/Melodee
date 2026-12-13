@@ -8,6 +8,12 @@ struct MelodeeApp: App {
     let services = AppServices.shared
     @State var nowPlayingBarManager: NowPlayingBarManager = NowPlayingBarManager()
 
+    init() {
+        if #available(iOS 27.3, visionOS 27.3, *) {
+            MelodeeIOSSiriBridge.shared.register()
+        }
+    }
+
     var body: some Scene {
         WindowGroup {
             MainView()

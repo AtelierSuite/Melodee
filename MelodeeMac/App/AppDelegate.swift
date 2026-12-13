@@ -16,6 +16,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationWillFinishLaunching(_ notification: Notification) {
         NSWindow.allowsAutomaticWindowTabbing = false
         NSApp.mainMenu = MainMenuBuilder.build()
+        if #available(macOS 27.3, *) {
+            MelodeeMacSiriBridge.shared.register()
+            SiriLibraryStore.shared.scheduleReindex()
+            NotificationCenter.default.addObserver(
+                forName: .libraryLocationsDidChange,
+                object: nil,
+                queue: .main
+            ) { _ in
+                Task { @MainActor in
+                    SiriLibraryStore.shared.scheduleReindex()
+                }
+            }
+        }
         #if DEBUG
         ScreenshotStage.prepare()
         #endif

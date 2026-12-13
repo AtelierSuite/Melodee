@@ -133,6 +133,7 @@ struct NowPlayingView: View {
         .onChange(of: mediaPlayer.metadataRefreshTrigger, { _, _ in
             setAlbumArt()
         })
+        .melodeeOnscreenMediaFile(mediaPlayer.currentlyPlayingFile())
     }
 
     func setAlbumArt() {

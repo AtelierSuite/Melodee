@@ -169,6 +169,7 @@ struct PlaylistDetailView: View {
         .onAppear {
             loadPlaylist()
         }
+        .melodeeOnscreenPlaylist(file)
         .sheet(isPresented: $isManagingFiles) {
             if let playlist {
                 ManagePlaylistSheet(

@@ -76,6 +76,7 @@ struct FolderView: View {
             }
         }
         .navigationTitle(viewTitle())
+        .melodeeOnscreenFolder(currentDirectoryURL())
         .searchable(
             text: $searchText,
             placement: .navigationBarDrawer(displayMode: .automatic),
