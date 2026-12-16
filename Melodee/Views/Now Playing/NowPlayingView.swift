@@ -23,6 +23,8 @@ struct NowPlayingView: View {
     @State var isVideoFullScreen: Bool = false
     @State var videoFrame = NPScreenFrameReference()
     @State var subtitleEditorPresentation: SubtitleEditorPresentation?
+    @State var isEqualizerPresented: Bool = false
+    @State var isLevelVolumePresented: Bool = false
     @AppStorage(NPAdditionalControls.isExpandedKey) var isAdditionalControlsExpanded: Bool = false
 
     /// Where Now Playing is shown, which decides how much room the artwork has.
@@ -71,6 +73,12 @@ struct NowPlayingView: View {
                                         if let file = mediaPlayer.currentlyPlayingFile(), file.type == .video {
                                             subtitleEditorPresentation = SubtitleEditorPresentation(file: file)
                                         }
+                                    },
+                                    onOpenEqualizer: {
+                                        isEqualizerPresented = true
+                                    },
+                                    onOpenLevelVolume: {
+                                        isLevelVolumePresented = true
                                     })
                     .listRowSeparator(.hidden)
                 NPQueueSection()
@@ -98,6 +106,12 @@ struct NowPlayingView: View {
             .environment(mediaPlayer)
         }
         .subtitleEditorPresentation($subtitleEditorPresentation) { }
+        .sheet(isPresented: $isEqualizerPresented) {
+            NPEqualizerSheet()
+        }
+        .sheet(isPresented: $isLevelVolumePresented) {
+            NPLevelVolumeSheet()
+        }
         .background {
             // The artwork is laid out as an overlay so its size can't widen the background past
             // this view, which matters when Now Playing sits in a column beside the file browser.

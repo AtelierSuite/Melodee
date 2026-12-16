@@ -6,16 +6,16 @@ struct NPPlaybackOptionsMenu: View {
 
     @Environment(MediaPlayerManager.self) var mediaPlayer
 
-    @State private var isEqualizerPresented: Bool = false
-    @State private var isLevelVolumePresented: Bool = false
+    let onOpenEqualizer: () -> Void
+    let onOpenLevelVolume: () -> Void
 
     var body: some View {
         Menu {
             Button("Equalizer", systemImage: "slider.vertical.3") {
-                isEqualizerPresented = true
+                onOpenEqualizer()
             }
             Button("LevelVolume", systemImage: "speaker.wave.2") {
-                isLevelVolumePresented = true
+                onOpenLevelVolume()
             }
             SkipButtonModePicker()
                 .pickerStyle(.inline)
@@ -43,11 +43,5 @@ struct NPPlaybackOptionsMenu: View {
         .foregroundStyle(.primary)
         .accessibilityLabel("NowPlaying.PlaybackOptions")
         .disabled(!mediaPlayer.isPlaybackActive)
-        .sheet(isPresented: $isEqualizerPresented) {
-            NPEqualizerSheet()
-        }
-        .sheet(isPresented: $isLevelVolumePresented) {
-            NPLevelVolumeSheet()
-        }
     }
 }
