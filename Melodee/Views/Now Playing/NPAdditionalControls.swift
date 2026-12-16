@@ -6,6 +6,9 @@ struct NPAdditionalControls: View {
 
     @Environment(MediaPlayerManager.self) var mediaPlayer
 
+    let onOpenEqualizer: () -> Void
+    let onOpenLevelVolume: () -> Void
+
     @State private var shuffles: Int = 0
 
     /// Remembers whether the controls were showing, so Now Playing reopens with them.
@@ -32,7 +35,8 @@ struct NPAdditionalControls: View {
             NPPlaybackSpeedMenu()
                 .disabled(!mediaPlayer.isPlaybackActive)
             Spacer()
-            NPPlaybackOptionsMenu()
+            NPPlaybackOptionsMenu(onOpenEqualizer: onOpenEqualizer,
+                                  onOpenLevelVolume: onOpenLevelVolume)
                 .disabled(!mediaPlayer.isPlaybackActive)
         }
         .padding(.horizontal, 20.0)

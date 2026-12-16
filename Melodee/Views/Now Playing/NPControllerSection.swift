@@ -39,6 +39,8 @@ struct NPControllerSection: View {
     var videoFrame: NPScreenFrameReference
     /// Opens the lyrics and subtitle editor for the playing video.
     var onEditSubtitles: (() -> Void)? = nil
+    let onOpenEqualizer: () -> Void
+    let onOpenLevelVolume: () -> Void
 
     let updateTimer = Timer.publish(every: 0.25, on: .current, in: .common).autoconnect()
 
@@ -77,7 +79,8 @@ struct NPControllerSection: View {
                             seekBar
                             playbackControls
                             if isAdditionalControlsExpanded {
-                                NPAdditionalControls()
+                                NPAdditionalControls(onOpenEqualizer: onOpenEqualizer,
+                                                     onOpenLevelVolume: onOpenLevelVolume)
                                     .transition(NPAdditionalControlsTransition(reduceMotion: reduceMotion))
                             }
                         }
@@ -91,7 +94,8 @@ struct NPControllerSection: View {
             // Below the whole width, the additional controls are a row of their own, so the list
             // animates them in and out and slides the queue along with them
             if isAdditionalControlsExpanded, !layout.isArtworkBesideControls {
-                NPAdditionalControls()
+                NPAdditionalControls(onOpenEqualizer: onOpenEqualizer,
+                                     onOpenLevelVolume: onOpenLevelVolume)
                     .padding(.bottom)
             }
         }
