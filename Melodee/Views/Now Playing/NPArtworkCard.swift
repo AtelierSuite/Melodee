@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// The Now Playing artwork, which flips over when tapped to reveal the visualizer on its back,
+/// The Now Playing artwork, which flips over to reveal the visualizer on its back,
 /// and changes tracks when swiped.
 struct NPArtworkCard: View {
 
@@ -31,17 +31,6 @@ struct NPArtworkCard: View {
                                            isFlat: reduceMotion))
                     .accessibilityHidden(!isShowingVisualizer)
             }
-            .background {
-                if !isShowingVisualizer {
-                    Color.clear
-                        .contentShape(Rectangle())
-                        .accessibilityElement()
-                        .accessibilityAddTraits(.isButton)
-                        .accessibilityLabel(Text("NowPlaying.ShowVisualizer"))
-                        .accessibilityAction { showVisualizer() }
-                        .onTapGesture { showVisualizer() }
-                }
-            }
             .onChange(of: isShowingVisualizer) { _, visible in
                 if !visible { isChoosingStyle = false }
             }
@@ -49,12 +38,6 @@ struct NPArtworkCard: View {
             // The style picker scrolls sideways, so swiping between tracks waits until it's closed
             .modifier(NPTrackSwipe(isEnabled: !isChoosingStyle, isShielding: isChoosingStyle))
             .accessibilityElement(children: .contain)
-    }
-
-    private func showVisualizer() {
-        withAnimation(reduceMotion ? .easeInOut(duration: 0.25) : .spring(duration: 0.6, bounce: 0.25)) {
-            isShowingVisualizer = true
-        }
     }
 }
 
