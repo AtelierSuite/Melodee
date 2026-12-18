@@ -47,7 +47,7 @@ struct NPArtworkCard: View {
             }
             .sensoryFeedback(.impact(weight: .light), trigger: isShowingVisualizer)
             // The style picker scrolls sideways, so swiping between tracks waits until it's closed
-            .modifier(NPTrackSwipe(isEnabled: !isChoosingStyle))
+            .modifier(NPTrackSwipe(isEnabled: !isChoosingStyle, isShielding: isChoosingStyle))
             .accessibilityElement(children: .contain)
     }
 
