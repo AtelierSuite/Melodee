@@ -3,7 +3,7 @@
 <plist version="1.0">
 <dict>
 	<key>LRCLIBAppID</key>
-	<string>$(LRCLIB_MAC_APP_ID)</string>
+	<string>$(LRCLIB_APP_ID)</string>
 	<key>NSUbiquitousContainers</key>
 	<dict>
 		<key>iCloud.com.tsubuzaki.Melodee</key>
