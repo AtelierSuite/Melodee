@@ -75,8 +75,10 @@ struct NPControllerSection: View {
                 switch layout {
                 case .stacked:
                     VStack(alignment: .center, spacing: 16.0) {
-                        artworkWithMixVolume
-                            .frame(maxWidth: .infinity)
+                        // Keep the List row stable while the slider takes width from the artwork.
+                        Color.clear
+                            .aspectRatio(artworkAspectRatio, contentMode: .fit)
+                            .overlay { artworkWithMixVolume }
                             .padding(.bottom, 4.0)
                         trackDetails
                         seekBar
@@ -221,10 +223,12 @@ struct NPControllerSection: View {
         artwork
             .padding(.trailing, mixVolumeWidth)
             .overlay(alignment: .trailing) {
-                if mediaPlayer.playbackMode == .mixed {
-                    NPMixVolumeSlider()
-                        .transition(.offset(x: NPMixVolumeSlider.width + 12.0).combined(with: .opacity))
-                }
+                let mixed = mediaPlayer.playbackMode == .mixed
+                NPMixVolumeSlider()
+                    .opacity(mixed ? 1 : 0)
+                    .offset(x: mixed || reduceMotion ? 0 : NPMixVolumeSlider.width + 12)
+                    .allowsHitTesting(mixed)
+                    .accessibilityHidden(!mixed)
             }
     }
 

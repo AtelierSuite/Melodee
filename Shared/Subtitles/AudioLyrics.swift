@@ -172,6 +172,7 @@ struct AudioLyricsView: View {
                             .buttonStyle(.glass)
                     }
                 }
+                .frame(maxWidth: 260)
                 .multilineTextAlignment(.center)
             } else {
                 ContentUnavailableView("NowPlaying.NoLyrics", systemImage: "quote.bubble")
