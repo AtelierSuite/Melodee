@@ -178,6 +178,15 @@ private struct HorizontalPanGesture: UIGestureRecognizerRepresentable {
     }
 
     final class Coordinator: NSObject, UIGestureRecognizerDelegate {
+        // Let the artwork decide first. A vertical drag fails the direction check below,
+        // freeing the list to scroll or the zoom transition to dismiss the sheet.
+        func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer,
+                               shouldBeRequiredToFailBy otherGestureRecognizer: UIGestureRecognizer) -> Bool {
+            guard otherGestureRecognizer is UIPanGestureRecognizer,
+                  let container = otherGestureRecognizer.view else { return false }
+            return gestureRecognizer.view?.isDescendant(of: container) == true
+        }
+
         func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
             guard let pan = gestureRecognizer as? UIPanGestureRecognizer else { return true }
             let velocity = pan.velocity(in: pan.view)
