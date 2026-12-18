@@ -47,23 +47,3 @@ struct OnboardingView: View {
         feature = features[index + 1]
     }
 }
-
-extension OnboardingView {
-    static var appVersion: String {
-        Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""
-    }
-
-    static func shouldShow(currentVersion: String, lastSeenVersion: String) -> Bool {
-        guard let current = majorMinor(currentVersion) else { return false }
-        guard let last = majorMinor(lastSeenVersion) else { return true }
-        if current.major != last.major { return current.major > last.major }
-        return current.minor > last.minor
-    }
-
-    static func majorMinor(_ version: String) -> (major: Int, minor: Int)? {
-        let components = version.split(separator: ".")
-        guard let major = components.first.flatMap({ Int($0) }) else { return nil }
-        let minor = components.count > 1 ? (Int(components[1]) ?? 0) : 0
-        return (major, minor)
-    }
-}
