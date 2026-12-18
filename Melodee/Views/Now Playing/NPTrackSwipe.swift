@@ -11,6 +11,8 @@ struct NPTrackSwipe: ViewModifier {
     @Environment(\.accessibilityReduceMotion) var reduceMotion
 
     var isEnabled: Bool = true
+    /// Claims sideways drags without moving the card, so they scroll what's inside instead of dismissing the sheet.
+    var isShielding: Bool = false
 
     @State private var offset: CGFloat = .zero
     @State private var width: CGFloat = .zero
@@ -41,7 +43,8 @@ struct NPTrackSwipe: ViewModifier {
             } action: { newWidth in
                 width = newWidth
             }
-            .gesture(HorizontalPanGesture(isEnabled: isEnabled && mediaPlayer.isPlaybackActive,
+            .gesture(HorizontalPanGesture(isEnabled: isShielding || (isEnabled && mediaPlayer.isPlaybackActive),
+                                          isShielding: isShielding,
                                           onChanged: dragChanged,
                                           onEnded: dragEnded))
             .sensoryFeedback(.impact(weight: .light), trigger: thresholdCrossings)
@@ -142,6 +145,7 @@ struct NPTrackSwipe: ViewModifier {
 private struct HorizontalPanGesture: UIGestureRecognizerRepresentable {
 
     var isEnabled: Bool
+    var isShielding: Bool
     let onChanged: (CGFloat) -> Void
     /// Called with the final horizontal translation and velocity. Both are zero if the pan was cancelled.
     let onEnded: (CGFloat, CGFloat) -> Void
@@ -162,9 +166,11 @@ private struct HorizontalPanGesture: UIGestureRecognizerRepresentable {
 
     func updateUIGestureRecognizer(_ recognizer: UIPanGestureRecognizer, context: Context) {
         recognizer.isEnabled = isEnabled
+        context.coordinator.isShielding = isShielding
     }
 
     func handleUIGestureRecognizerAction(_ recognizer: UIPanGestureRecognizer, context: Context) {
+        guard !isShielding else { return }
         switch recognizer.state {
         case .began, .changed:
             onChanged(recognizer.translation(in: recognizer.view).x)
@@ -178,6 +184,15 @@ private struct HorizontalPanGesture: UIGestureRecognizerRepresentable {
     }
 
     final class Coordinator: NSObject, UIGestureRecognizerDelegate {
+        var isShielding = false
+
+        func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer,
+                               shouldRecognizeSimultaneouslyWith otherGestureRecognizer: UIGestureRecognizer) -> Bool {
+            guard isShielding, let scrollView = otherGestureRecognizer.view as? UIScrollView,
+                  let view = gestureRecognizer.view, scrollView !== view else { return false }
+            return scrollView.isDescendant(of: view)
+        }
+
         // Let the artwork decide first. A vertical drag fails the direction check below,
         // freeing the list to scroll or the zoom transition to dismiss the sheet.
         func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer,
