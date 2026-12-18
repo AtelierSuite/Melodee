@@ -35,8 +35,6 @@ struct VisualizerView: View {
     @State private var palette: [Color] = []
     @State private var history = NPVisualizerHistory()
     @State private var isAnalysing: Bool = false
-    @State private var showsControls: Bool = true
-    @State private var hideControlsTask: Task<Void, Never>?
 
     private let player = MacServices.shared.player
 
@@ -73,25 +71,22 @@ struct VisualizerView: View {
             }
         }
         .ignoresSafeArea()
-        .overlay(alignment: .topTrailing) {
-            if model.showsVisualizer {
-                switchButton
-                    .transition(.opacity)
+        .toolbar {
+            ToolbarSpacer(.flexible, placement: .primaryAction)
+            ToolbarItem(placement: .primaryAction) {
+                Button(switchLabel, systemImage: model.isChoosingStyle ? "chevron.backward" : "arrow.left.arrow.right") {
+                    withAnimation(switchAnimation) {
+                        model.showsVisualizer = true
+                        model.isChoosingStyle.toggle()
+                    }
+                }
+                .help(switchLabel)
             }
-        }
-        .onContinuousHover { phase in
-            if case .active = phase { revealControls() }
         }
         .onChange(of: shouldAnalyse, initial: true) { _, newValue in
             setAnalysing(newValue)
         }
-        .onChange(of: model.isShown) { _, isShown in
-            if isShown {
-                revealControls()
-            }
-        }
         .onDisappear {
-            hideControlsTask?.cancel()
             setAnalysing(false)
         }
         .task(id: model.artwork.map(ObjectIdentifier.init)) {
@@ -162,8 +157,6 @@ struct VisualizerView: View {
                 .transition(.opacity.combined(with: .scale(scale: 1.15)))
             } else {
                 NPVisualizerCanvas(style: style, frame: frame)
-                    .padding(.horizontal, 48.0)
-                    .padding(.vertical, 64.0)
                     .contentShape(Rectangle())
                     .onTapGesture {
                         setShowsVisualizer(false)
@@ -190,27 +183,6 @@ struct VisualizerView: View {
 
     // MARK: Controls
 
-    private var switchButton: some View {
-        Button {
-            withAnimation(switchAnimation) {
-                model.isChoosingStyle.toggle()
-            }
-        } label: {
-            Group {
-                if model.isChoosingStyle {
-                    Image(systemName: "chevron.backward")
-                } else {
-                    Image(systemName: "arrow.left.arrow.right")
-                }
-            }
-            .font(.system(size: 16.0, weight: .semibold))
-            .frame(width: 24.0, height: 24.0)
-        }
-        .modifier(OverlayButtonStyle(isVisible: showsControls || model.isChoosingStyle))
-        .help(switchLabel)
-        .accessibilityLabel(switchLabel)
-    }
-
     private var switchLabel: String {
         model.isChoosingStyle ? String(localized: "Shared.Cancel") : String(localized: "NowPlaying.ChooseVisualizer")
     }
@@ -223,23 +195,6 @@ struct VisualizerView: View {
         style = newStyle
         withAnimation(switchAnimation) {
             model.isChoosingStyle = false
-        }
-    }
-
-    /// Hide the style button once the pointer rests.
-    private func revealControls() {
-        if !showsControls {
-            withAnimation(.easeOut(duration: 0.2)) {
-                showsControls = true
-            }
-        }
-        hideControlsTask?.cancel()
-        hideControlsTask = Task {
-            try? await Task.sleep(for: .seconds(3))
-            guard !Task.isCancelled, model.isShown else { return }
-            withAnimation(.easeIn(duration: 0.4)) {
-                showsControls = false
-            }
         }
     }
 

@@ -18,22 +18,27 @@ final class VisualizerWindowController: NSWindowController, NSWindowDelegate {
     private init() {
         let window = NSWindow(
             contentRect: NSRect(x: 0, y: 0, width: 800, height: 600),
-            styleMask: [.titled, .closable, .resizable, .miniaturizable],
+            styleMask: [.titled, .closable, .resizable, .miniaturizable, .fullSizeContentView],
             backing: .buffered,
             defer: true
         )
         window.isRestorable = false
         window.isReleasedWhenClosed = false
         window.backgroundColor = .black
+        // Keep the native window controls and draggable toolbar over the artwork.
+        window.titleVisibility = .hidden
+        window.titlebarAppearsTransparent = true
+        window.titlebarSeparatorStyle = .none
+        window.toolbarStyle = .unified
         window.title = MacText.shared("NowPlaying.Visualizer")
         window.contentMinSize = NSSize(width: 440, height: 340)
         window.center()
         window.setFrameAutosaveName("AudioVisualizer")
         super.init(window: window)
         window.delegate = self
-        let hostingView = NSHostingView(rootView: VisualizerView(model: model))
-        hostingView.sizingOptions = []
-        window.contentView = hostingView
+        let host = NSHostingController(rootView: VisualizerView(model: model))
+        host.sizingOptions = []
+        window.contentViewController = host
         playerObserver = NotificationCenter.default.addObserver(
             forName: MacPlayer.didChangeNotification, object: nil, queue: .main
         ) { [weak self] _ in
@@ -64,7 +69,6 @@ final class VisualizerWindowController: NSWindowController, NSWindowDelegate {
             return
         }
         let metadata = player.metadata
-        window?.subtitle = [metadata?.title, metadata?.artist].compactMap { $0 }.joined(separator: " — ")
         model.title = metadata?.title ?? MacText.string("NowPlaying.NotPlaying")
         model.subtitle = metadata?.subtitle ?? ""
         if model.artwork !== metadata?.artwork {
