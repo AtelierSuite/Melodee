@@ -8,6 +8,7 @@ struct MainView: View {
 
     @AppStorage("SelectedLibrarySource") var selectedSource: LibrarySource = .local
     @AppStorage("LastOnboardedVersion") var lastOnboardedVersion: String = ""
+    @AppStorage("SeenOnboardingFeatures") private var seenOnboardingFeatures = ""
     @State var path: [ViewPath] = []
     @State var isOnboardingPresented: Bool = false
     @State var containerSize: CGSize = .zero
@@ -92,7 +93,8 @@ struct MainView: View {
             NPQueueTip.isOnboardingActive = false
         }) {
             OnboardingView {
-                lastOnboardedVersion = OnboardingView.appVersion
+                seenOnboardingFeatures = seenFeatureIDs.union(OnboardingFeature.allCases.map(\.id))
+                    .sorted().joined(separator: ",")
                 isOnboardingPresented = false
             }
         }
@@ -122,12 +124,13 @@ struct MainView: View {
         )
     }
 
-    // Show onboarding on first launch and whenever the major/minor version is bumped.
+    private var seenFeatureIDs: Set<String> {
+        OnboardingFeature.seenIDs(storedIDs: seenOnboardingFeatures, lastOnboardedVersion: lastOnboardedVersion)
+    }
+
     func presentOnboardingIfNeeded() {
-        if OnboardingView.shouldShow(
-            currentVersion: OnboardingView.appVersion,
-            lastSeenVersion: lastOnboardedVersion
-        ) {
+        let seen = seenFeatureIDs
+        if OnboardingFeature.allCases.contains(where: { !seen.contains($0.id) }) {
             presentOnboarding()
         }
     }

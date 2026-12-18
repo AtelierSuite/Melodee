@@ -49,3 +49,13 @@ enum OnboardingFeature: String, CaseIterable, Identifiable {
         return String(localized: String.LocalizationValue(key))
     }
 }
+
+extension OnboardingFeature {
+    // Version-based onboarding covered these five pages. Keep this list fixed.
+    static func seenIDs(storedIDs: String, lastOnboardedVersion: String) -> Set<String> {
+        if storedIDs.isEmpty && !lastOnboardedVersion.isEmpty {
+            return ["music", "video", "tags", "trimming", "files"]
+        }
+        return Set(storedIDs.split(separator: ",").map(String.init))
+    }
+}
