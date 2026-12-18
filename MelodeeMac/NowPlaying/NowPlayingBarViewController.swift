@@ -24,8 +24,6 @@ final class NowPlayingBarViewController: NSViewController {
     private let queueButton = NowPlayingBarViewController.button("list.bullet", "NowPlaying.Queue")
     private var playerObserver: NSObjectProtocol?
     private var progressTimer: Timer?
-    private let lyrics = AudioLyrics()
-    private var lyricsPopover: NSPopover?
     private var queuePopover: NSPopover?
 
     private static let timeFormatter: DateComponentsFormatter = {
@@ -40,7 +38,7 @@ final class NowPlayingBarViewController: NSViewController {
         artworkView.wantsLayer = true
         artworkView.layer?.cornerRadius = 6
         artworkView.layer?.masksToBounds = true
-        // Clicking the artwork shows it over the whole screen, where it can turn into the visualizer
+        // Clicking the artwork shows it in the visualizer window
         artworkView.addGestureRecognizer(NSClickGestureRecognizer(target: self, action: #selector(showVisualizer(_:))))
         artworkView.toolTip = MacText.shared("NowPlaying.ShowVisualizer")
         artworkView.setAccessibilityRole(.button)
@@ -214,10 +212,8 @@ final class NowPlayingBarViewController: NSViewController {
             subtitlesButton.image = NSImage(systemSymbolName: "quote.bubble", accessibilityDescription: label)
             subtitlesButton.toolTip = label
             subtitlesButton.contentTintColor = .secondaryLabelColor
-            if lyricsPopover?.isShown == true { lyrics.load(file.path) }
             return
         }
-        lyricsPopover?.close()
         let isActive = player.subtitleController.selectedTrackID != nil
         let symbolName = isActive ? "captions.bubble.fill" : "captions.bubble"
         let label = MacText.shared("Subtitles.MenuTitle")
@@ -228,20 +224,7 @@ final class NowPlayingBarViewController: NSViewController {
 
     @objc private func showSubtitlesMenu(_ sender: NSButton) {
         if let file = player.currentFile, file.type == .audio {
-            if let lyricsPopover, lyricsPopover.isShown {
-                lyricsPopover.close()
-                return
-            }
-            lyrics.load(file.path, force: true)
-            let content = AudioLyricsView(lyrics: lyrics, currentTime: { [player] in
-                player.playbackTime?.currentTime ?? 0
-            }, seek: { [player] in player.seek(to: $0) })
-                .frame(width: 360, height: 420)
-            let popover = NSPopover()
-            popover.behavior = .transient
-            popover.contentViewController = NSHostingController(rootView: content)
-            popover.show(relativeTo: sender.bounds, of: sender, preferredEdge: .maxY)
-            lyricsPopover = popover
+            LyricsWindowController.shared.present()
             return
         }
         let menu = NSMenu()
@@ -310,7 +293,7 @@ final class NowPlayingBarViewController: NSViewController {
     @objc private func showVisualizer(_ sender: Any?) {
         // Videos show in their own window, and play outside the audio engine the visualizer listens to
         guard player.currentFile != nil, !player.isPlayingVideo else { return }
-        VisualizerWindowController.shared.show(over: view.window)
+        VisualizerWindowController.shared.present()
     }
 
     @objc private func cycleRepeatMode(_ sender: Any?) {

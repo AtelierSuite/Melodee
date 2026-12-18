@@ -27,6 +27,8 @@ extension MainMenuBuilder {
             keyEquivalent: "u",
             modifiers: [.command, .option]
         ))
+        menu.addItem(sharedItem("Tag.Lyrics", action: #selector(AppDelegate.showLyrics(_:))))
+        menu.addItem(sharedItem("NowPlaying.Visualizer", action: #selector(AppDelegate.showVisualizer(_:))))
         menu.addItem(.separator())
         menu.addItem(item(
             "Menu.EnterFullScreen",

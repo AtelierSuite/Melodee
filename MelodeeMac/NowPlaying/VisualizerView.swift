@@ -23,17 +23,9 @@ final class VisualizerModel {
     var showsVisualizer: Bool = false
     /// Whether the visualizer is showing every style to choose from.
     var isChoosingStyle: Bool = false
-
-    /// Counts the mouse's movements over the window, which bring the buttons back.
-    var mouseMoveCount: Int = 0
-
-    /// Called when the close button is clicked.
-    var onClose: () -> Void = { }
 }
 
-/// The album art filling the screen, which fades to the visualizer when clicked.
-///
-/// The close and style buttons show while the mouse moves, and hide along with the cursor once it rests.
+/// Click the canvas to switch between artwork and the live visualizer.
 struct VisualizerView: View {
 
     @Bindable var model: VisualizerModel
@@ -81,17 +73,14 @@ struct VisualizerView: View {
             }
         }
         .ignoresSafeArea()
-        .overlay(alignment: .topLeading) {
-            closeButton
-        }
         .overlay(alignment: .topTrailing) {
             if model.showsVisualizer {
                 switchButton
                     .transition(.opacity)
             }
         }
-        .onChange(of: model.mouseMoveCount) {
-            revealControls()
+        .onContinuousHover { phase in
+            if case .active = phase { revealControls() }
         }
         .onChange(of: shouldAnalyse, initial: true) { _, newValue in
             setAnalysing(newValue)
@@ -102,6 +91,7 @@ struct VisualizerView: View {
             }
         }
         .onDisappear {
+            hideControlsTask?.cancel()
             setAnalysing(false)
         }
         .task(id: model.artwork.map(ObjectIdentifier.init)) {
@@ -200,19 +190,6 @@ struct VisualizerView: View {
 
     // MARK: Controls
 
-    private var closeButton: some View {
-        Button {
-            model.onClose()
-        } label: {
-            Image(systemName: "xmark")
-                .font(.system(size: 16.0, weight: .semibold))
-                .frame(width: 24.0, height: 24.0)
-        }
-        .modifier(OverlayButtonStyle(isVisible: showsControls))
-        .help(MacText.string("Menu.Close"))
-        .accessibilityLabel(MacText.string("Menu.Close"))
-    }
-
     private var switchButton: some View {
         Button {
             withAnimation(switchAnimation) {
@@ -249,7 +226,7 @@ struct VisualizerView: View {
         }
     }
 
-    /// Shows the buttons and cursor, and hides them again once the mouse rests for a few seconds.
+    /// Hide the style button once the pointer rests.
     private func revealControls() {
         if !showsControls {
             withAnimation(.easeOut(duration: 0.2)) {
@@ -263,7 +240,6 @@ struct VisualizerView: View {
             withAnimation(.easeIn(duration: 0.4)) {
                 showsControls = false
             }
-            NSCursor.setHiddenUntilMouseMoves(true)
         }
     }
 

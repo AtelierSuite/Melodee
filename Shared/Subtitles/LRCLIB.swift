@@ -4,12 +4,15 @@ import Foundation
 /// Only use actual music tags. Now Playing's filename and folder fallbacks may be private.
 nonisolated struct LyricsQuery: Sendable {
     let url: URL
-    let appID: String
+    let appID: String?
 
     init?(title: String?, artist: String?, album: String?, duration: Double?,
           appID: String? = Bundle.main.object(forInfoDictionaryKey: "LRCLIBAppID") as? String) {
-        guard let appID, !appID.isEmpty, !appID.hasPrefix("$("),
-              let title = title?.trimmingCharacters(in: .whitespacesAndNewlines), !title.isEmpty,
+        let clientID = appID.flatMap { $0.isEmpty || $0.hasPrefix("$(") ? nil : $0 }
+        #if os(iOS)
+        guard clientID != nil else { return nil }
+        #endif
+        guard let title = title?.trimmingCharacters(in: .whitespacesAndNewlines), !title.isEmpty,
               let artist = artist?.trimmingCharacters(in: .whitespacesAndNewlines), !artist.isEmpty else { return nil }
         var items = [URLQueryItem(name: "track_name", value: title),
                      URLQueryItem(name: "artist_name", value: artist)]
@@ -22,7 +25,7 @@ nonisolated struct LyricsQuery: Sendable {
         components.percentEncodedQuery = components.percentEncodedQuery?.replacingOccurrences(of: "+", with: "%2B")
         guard let url = components.url else { return nil }
         self.url = url
-        self.appID = appID
+        self.appID = clientID
     }
 
     var request: URLRequest {

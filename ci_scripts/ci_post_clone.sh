@@ -18,3 +18,6 @@ export BUILD_DIR="$CI_DERIVED_DATA_PATH/Build/"
 if [[ -n "${LRCLIB_APP_ID:-}" ]]; then
     /usr/bin/plutil -replace LRCLIBAppID -string "$LRCLIB_APP_ID" Melodee/Info.plist
 fi
+if [[ -n "${LRCLIB_MAC_APP_ID:-}" ]]; then
+    /usr/bin/plutil -replace LRCLIBAppID -string "$LRCLIB_MAC_APP_ID" MelodeeMac/Info.plist
+fi

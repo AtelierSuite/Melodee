@@ -11,7 +11,6 @@ final class AudioLyrics {
     private var revision: UUID?
     private var task: Task<Void, Never>?
 
-    #if os(iOS)
     enum LookupState { case available, missing, failed }
     var query: LyricsQuery?
     private(set) var lookupState = LookupState.available
@@ -36,7 +35,6 @@ final class AudioLyrics {
         document = entry.lyrics.map(TimedTextCodec.parseEmbeddedLyrics)
         if document == nil { lookupState = .missing }
     }
-    #endif
 
     func load(_ path: String?, revision: UUID? = nil, force: Bool = false) {
         guard force || self.path != path || self.revision != revision else { return }
@@ -44,9 +42,7 @@ final class AudioLyrics {
         self.revision = revision
         task?.cancel()
         document = nil
-        #if os(iOS)
         lookupState = .available
-        #endif
         isLoading = path != nil
         guard let path else { return }
         task = Task {
@@ -61,13 +57,11 @@ final class AudioLyrics {
             }
             guard !Task.isCancelled else { return }
             document = result
-            #if os(iOS)
             if result == nil, let query, let entry = await LRCLIB.shared.cached(query) {
                 guard !Task.isCancelled else { return }
                 display(entry)
             }
             guard !Task.isCancelled else { return }
-            #endif
             isLoading = false
         }
     }
@@ -154,7 +148,6 @@ struct AudioLyricsView: View {
             }
             .scrollIndicators(.hidden)
         } else {
-            #if os(iOS)
             if lyrics.query != nil {
                 VStack(spacing: 12) {
                     switch lyrics.lookupState {
@@ -177,9 +170,6 @@ struct AudioLyricsView: View {
             } else {
                 ContentUnavailableView("NowPlaying.NoLyrics", systemImage: "quote.bubble")
             }
-            #else
-            ContentUnavailableView("NowPlaying.NoLyrics", systemImage: "quote.bubble")
-            #endif
         }
     }
 }
