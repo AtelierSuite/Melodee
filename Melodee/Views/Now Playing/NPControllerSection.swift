@@ -39,14 +39,39 @@ struct NPControllerSection: View {
     var videoFrame: NPScreenFrameReference
     /// Opens the lyrics and subtitle editor for the playing video.
     var onEditSubtitles: (() -> Void)? = nil
+    @State private var showsLyrics = false
+    @AppStorage("NowPlaying.ShowsVisualizer") private var showsVisualizer = false
     let onOpenEqualizer: () -> Void
     let onOpenLevelVolume: () -> Void
 
     let updateTimer = Timer.publish(every: 0.25, on: .current, in: .common).autoconnect()
 
+    private enum DisplayMode { case artwork, visualizer, lyrics }
+
+    private var displayMode: Binding<DisplayMode> {
+        Binding {
+            showsLyrics ? .lyrics : (showsVisualizer ? .visualizer : .artwork)
+        } set: { mode in
+            showsLyrics = mode == .lyrics
+            if !showsLyrics { showsVisualizer = mode == .visualizer }
+        }
+    }
+
     var body: some View {
         Section {
-            Group {
+            VStack(spacing: 16) {
+                if mediaPlayer.currentlyPlayingFile()?.type == .audio {
+                    Picker(selection: displayMode) {
+                        Text("OnlineLookup.AlbumArt").tag(DisplayMode.artwork)
+                        Text("NowPlaying.Visualizer").tag(DisplayMode.visualizer)
+                        Text("Tag.Lyrics").tag(DisplayMode.lyrics)
+                    } label: {
+                        Text("NowPlaying.DisplayMode")
+                    }
+                    .pickerStyle(.segmented)
+                    .frame(maxWidth: 440)
+                }
+
                 switch layout {
                 case .stacked:
                     VStack(alignment: .center, spacing: 16.0) {
@@ -180,8 +205,10 @@ struct NPControllerSection: View {
                         .opacity(0.3)
                 )
                 .animation(.default.speed(2), value: mediaPlayer.videoAspectRatio)
+            } else if showsLyrics, mediaPlayer.currentlyPlayingFile()?.type == .audio {
+                NPLyricsOverlay()
             } else {
-                NPArtworkCard(albumArt: albumArt)
+                NPArtworkCard(albumArt: albumArt, isShowingVisualizer: $showsVisualizer)
             }
         }
         .aspectRatio(artworkAspectRatio, contentMode: .fit)

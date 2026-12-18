@@ -21,6 +21,7 @@ class MediaPlayerManager: NSObject, AudioPlayer.Delegate {
     @ObservationIgnored let videoPlayerView: VideoPlayerView
     @ObservationIgnored private let videoPictureInPictureController: AVPictureInPictureController?
     @ObservationIgnored let extendedVideoPlayer = ExtendedVideoPlayer()
+    @ObservationIgnored let audioLyrics = MainActor.assumeIsolated { AudioLyrics() }
     @ObservationIgnored let visualizerPictureInPicture: VisualizerPictureInPicture
     /// Discovers, selects, and times subtitle and synced-lyrics tracks for the playing video.
     @ObservationIgnored let subtitleController = MainActor.assumeIsolated { VideoSubtitleController() }
@@ -1628,5 +1629,15 @@ class MediaPlayerManager: NSObject, AudioPlayer.Delegate {
                 playImmediately(queue[index + 1], addToQueue: false)
             }
         }
+    }
+}
+
+
+extension MediaPlayerManager {
+    @MainActor
+    func loadAudioLyrics(force: Bool = false) {
+        let file = currentlyPlayingFile()
+        audioLyrics.load(file?.type == .audio ? file?.path : nil,
+                         revision: metadataRefreshTrigger, force: force)
     }
 }

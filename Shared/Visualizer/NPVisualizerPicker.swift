@@ -13,12 +13,22 @@ struct NPVisualizerCanvas: View {
 
     let style: NPVisualizerStyle
     let frame: NPVisualizerFrame
+    var frameless = false
+
+    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
         // The canvas redraws because the frame it captures changes every time
         Canvas { context, size in
-            style.draw(frame.bands, colors: frame.colors, time: frame.time, history: frame.history,
-                       in: &context, size: size)
+            var colors = frame.colors
+            if frameless {
+                // Keep artwork-derived colors distinct from the tinted Now Playing background.
+                let amount = colorScheme == .dark ? 0.18 : 0.32
+                colors = (colors.bottom.mix(with: .primary, by: amount),
+                          colors.top.mix(with: .primary, by: amount))
+            }
+            style.draw(frame.bands, colors: colors, time: frame.time, history: frame.history,
+                       in: &context, size: size, frameless: frameless)
         }
     }
 }
@@ -28,6 +38,7 @@ struct NPVisualizerPicker: View {
 
     let frame: NPVisualizerFrame
     let selection: NPVisualizerStyle
+    var frameless = false
     let onChoose: (NPVisualizerStyle) -> Void
 
     @State private var centeredStyle: NPVisualizerStyle?
@@ -75,7 +86,7 @@ struct NPVisualizerPicker: View {
         return Button {
             onChoose(style)
         } label: {
-            NPVisualizerCanvas(style: style, frame: frame)
+            NPVisualizerCanvas(style: style, frame: frame, frameless: frameless)
                 .frame(width: side, height: side)
                 .background(.black.opacity(0.35))
                 .overlay(alignment: .topLeading) {

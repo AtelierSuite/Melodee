@@ -45,18 +45,19 @@ struct NowPlayingView: View {
     // height instead of being squeezed above them.
     var controllerLayout: NPControllerLayout {
         guard listSize.height > 0 else { return .stacked }
+        let pickerHeight: CGFloat = mediaPlayer.currentlyPlayingFile()?.type == .audio ? 48 : 0
         let contentWidth = listSize.width - Self.rowInset * 2
         switch presentation {
         case .column where verticalSizeClass == .compact:
             // The column is narrow, so the artwork takes most of its width and the track
             // details get the rest, with the seek bar and controls below them.
-            let reservedHeight = Self.besideDetailsReservedHeight +
+            let reservedHeight = Self.besideDetailsReservedHeight + pickerHeight +
                 (isAdditionalControlsExpanded ? NPAdditionalControls.height : 0.0)
             let size = min(listSize.height - reservedHeight, contentWidth * 0.6)
             return .artworkBesideDetails(artworkSize: max(size, Self.minimumArtworkSize))
         case .sheet where verticalSizeClass == .compact, .fullScreen:
             // There is room across, so the artwork runs down the whole left side.
-            let size = min(listSize.height - Self.besideControlsReservedHeight, contentWidth * 0.5)
+            let size = min(listSize.height - Self.besideControlsReservedHeight - pickerHeight, contentWidth * 0.5)
             return .artworkBesideControls(artworkSize: max(size, Self.minimumArtworkSize))
         default:
             return .stacked

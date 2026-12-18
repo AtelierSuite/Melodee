@@ -70,38 +70,58 @@ enum NPVisualizerStyle: String, CaseIterable, Identifiable {
               time: TimeInterval,
               history: NPVisualizerHistory,
               in context: inout GraphicsContext,
-              size: CGSize) {
+              size: CGSize,
+              frameless: Bool = false) {
         guard bands.count > 1, size.width > 0, size.height > 0 else { return }
         switch self {
-        case .bars: Self.drawBars(bands, colors: colors, in: &context, size: size)
-        case .mirror: Self.drawMirror(bands, colors: colors, in: &context, size: size)
-        case .curve: Self.drawCurve(bands, colors: colors, in: &context, size: size)
+        case .bars: Self.drawBars(bands, colors: colors, in: &context, size: size, frameless: frameless)
+        case .mirror: Self.drawMirror(bands, colors: colors, in: &context, size: size, frameless: frameless)
+        case .curve: Self.drawCurve(bands, colors: colors, in: &context, size: size, frameless: frameless)
         case .radial: Self.drawRadial(bands, colors: colors, in: &context, size: size)
         case .blob: Self.drawBlob(bands, colors: colors, time: time, in: &context, size: size)
         case .waves: Self.drawWaves(bands, colors: colors, time: time, in: &context, size: size)
         case .arcs: Self.drawArcs(bands, colors: colors, in: &context, size: size)
-        case .ridges: Self.drawRidges(history, colors: colors, time: time, in: &context, size: size)
-        case .orbs: Self.drawOrbs(bands, colors: colors, time: time, in: &context, size: size)
-        case .pulse: Self.drawPulse(bands, history: history, colors: colors, time: time, in: &context, size: size)
-        case .mixer: Self.drawMixer(bands, colors: colors, in: &context, size: size)
+        case .ridges: Self.drawRidges(history, colors: colors, time: time, in: &context, size: size, frameless: frameless)
+        case .orbs: Self.drawOrbs(bands, colors: colors, time: time, in: &context, size: size, frameless: frameless)
+        case .pulse: Self.drawPulse(bands, history: history, colors: colors, time: time, in: &context, size: size, frameless: frameless)
+        case .mixer: Self.drawMixer(bands, colors: colors, in: &context, size: size, frameless: frameless)
         case .marquee: Self.drawMarquee(bands, history: history, colors: colors, time: time, in: &context, size: size)
+        }
+
+        if frameless {
+            switch self {
+            case .curve, .waves, .ridges, .marquee:
+                // Fade open paths into the background instead of cutting them off at the canvas.
+                var fade = context
+                fade.blendMode = .destinationOut
+                let ends = Gradient(stops: [
+                    .init(color: .black, location: 0), .init(color: .clear, location: 0.12),
+                    .init(color: .clear, location: 0.88), .init(color: .black, location: 1)
+                ])
+                fade.fill(Path(CGRect(origin: .zero, size: size).insetBy(dx: -16, dy: -16)),
+                          with: .linearGradient(ends, startPoint: .zero, endPoint: CGPoint(x: size.width, y: 0)))
+            default: break
+            }
         }
     }
 
     // MARK: Bars
 
     /// Bars standing on the bottom edge, from bass on the left to treble on the right.
-    private static func drawBars(_ bands: [Float], colors: Colors, in context: inout GraphicsContext, size: CGSize) {
-        let spacing: CGFloat = 2.0
-        let cornerRadius: CGFloat = 3.0
+    private static func drawBars(_ bands: [Float], colors: Colors, in context: inout GraphicsContext, size: CGSize, frameless: Bool) {
+        let spacing: CGFloat = frameless ? size.width / CGFloat(bands.count) * 0.25 : 2.0
         let barWidth = (size.width - spacing * CGFloat(bands.count - 1)) / CGFloat(bands.count)
+        let cornerRadius: CGFloat = frameless ? barWidth / 2 : 3.0
         var bars = Path()
         for (index, level) in bands.enumerated() {
-            let height = CGFloat(level) * size.height
+            let height = max(CGFloat(level) * size.height, frameless ? barWidth : 0)
             guard height > 0.5 else { continue }
             bars.addRoundedRect(in: CGRect(x: CGFloat(index) * (barWidth + spacing), y: size.height - height,
                                            width: barWidth, height: height),
-                                cornerRadii: RectangleCornerRadii(topLeading: cornerRadius, topTrailing: cornerRadius))
+                                cornerRadii: RectangleCornerRadii(topLeading: cornerRadius,
+                                                                  bottomLeading: frameless ? cornerRadius : 0,
+                                                                  bottomTrailing: frameless ? cornerRadius : 0,
+                                                                  topTrailing: cornerRadius))
         }
         // One gradient over the whole height, so a bar's color shows how loud it is
         context.fill(bars, with: .linearGradient(Gradient(colors: [colors.bottom, colors.top]),
@@ -112,15 +132,15 @@ enum NPVisualizerStyle: String, CaseIterable, Identifiable {
     // MARK: Mirror
 
     /// Bars growing up and down from the middle, from bass on the left to treble on the right.
-    private static func drawMirror(_ bands: [Float], colors: Colors, in context: inout GraphicsContext, size: CGSize) {
-        let spacing: CGFloat = 2.0
-        let cornerRadius: CGFloat = 3.0
+    private static func drawMirror(_ bands: [Float], colors: Colors, in context: inout GraphicsContext, size: CGSize, frameless: Bool) {
+        let spacing: CGFloat = frameless ? size.width / CGFloat(bands.count) * 0.25 : 2.0
         let barWidth = (size.width - spacing * CGFloat(bands.count - 1)) / CGFloat(bands.count)
         let midY = size.height / 2
+        let cornerRadius: CGFloat = frameless ? barWidth / 2 : 3.0
         var bars = Path()
         for (index, level) in bands.enumerated() {
             // Silent bands still show as a thin line along the middle
-            let height = max(CGFloat(level) * size.height, 2.0)
+            let height = max(CGFloat(level) * size.height, frameless ? barWidth : 2.0)
             bars.addRoundedRect(in: CGRect(x: CGFloat(index) * (barWidth + spacing), y: midY - height / 2,
                                            width: barWidth, height: height),
                                 cornerSize: CGSize(width: min(cornerRadius, height / 2), height: min(cornerRadius, height / 2)))
@@ -134,7 +154,7 @@ enum NPVisualizerStyle: String, CaseIterable, Identifiable {
     // MARK: Curve
 
     /// A glowing line through the band levels, with the area under it filled.
-    private static func drawCurve(_ bands: [Float], colors: Colors, in context: inout GraphicsContext, size: CGSize) {
+    private static func drawCurve(_ bands: [Float], colors: Colors, in context: inout GraphicsContext, size: CGSize, frameless: Bool) {
         let points = bands.enumerated().map { index, level in
             CGPoint(x: size.width * CGFloat(index) / CGFloat(bands.count - 1),
                     y: size.height - CGFloat(level) * size.height * 0.88)
@@ -144,7 +164,7 @@ enum NPVisualizerStyle: String, CaseIterable, Identifiable {
         area.addLine(to: CGPoint(x: size.width, y: size.height))
         area.addLine(to: CGPoint(x: 0, y: size.height))
         area.closeSubpath()
-        context.fill(area, with: .linearGradient(Gradient(colors: [colors.top.opacity(0.65), colors.bottom.opacity(0.08)]),
+        context.fill(area, with: .linearGradient(Gradient(colors: [colors.top.opacity(0.65), colors.bottom.opacity(frameless ? 0 : 0.08)]),
                                                  startPoint: .zero,
                                                  endPoint: CGPoint(x: 0, y: size.height)))
         var glow = context
@@ -294,7 +314,7 @@ enum NPVisualizerStyle: String, CaseIterable, Identifiable {
     /// Recent spectra drawn as hills receding into the distance, the newest at the front.
     @MainActor
     private static func drawRidges(_ history: NPVisualizerHistory, colors: Colors, time: TimeInterval,
-                                   in context: inout GraphicsContext, size: CGSize) {
+                                   in context: inout GraphicsContext, size: CGSize, frameless: Bool) {
         guard let newest = history.frames.last else { return }
         let stride = 4
         let lineCount = 16
@@ -321,7 +341,14 @@ enum NPVisualizerStyle: String, CaseIterable, Identifiable {
             area.addLine(to: CGPoint(x: inset + width, y: size.height))
             area.addLine(to: CGPoint(x: inset, y: size.height))
             area.closeSubpath()
-            context.fill(area, with: .color(Color(white: 0.04).opacity(0.92)))
+            if frameless {
+                // Occlude older ridges without painting a solid backdrop.
+                var cutout = context
+                cutout.blendMode = .destinationOut
+                cutout.fill(area, with: .color(.black))
+            } else {
+                context.fill(area, with: .color(Color(white: 0.04).opacity(0.92)))
+            }
             let color = colors.bottom.mix(with: colors.top, by: Double(depth))
             context.stroke(line, with: .color(color.opacity(1 - 0.75 * Double(depth))),
                            style: StrokeStyle(lineWidth: 2 - depth, lineCap: .round, lineJoin: .round))
@@ -332,7 +359,7 @@ enum NPVisualizerStyle: String, CaseIterable, Identifiable {
 
     /// Soft glowing orbs drifting around, one for each range, each swelling with how loud its range is.
     private static func drawOrbs(_ bands: [Float], colors: Colors, time: TimeInterval,
-                                 in context: inout GraphicsContext, size: CGSize) {
+                                 in context: inout GraphicsContext, size: CGSize, frameless: Bool) {
         let center = CGPoint(x: size.width / 2, y: size.height / 2)
         let side = min(size.width, size.height)
         let orbCount = 6
@@ -342,9 +369,10 @@ enum NPVisualizerStyle: String, CaseIterable, Identifiable {
             let level = CGFloat(groupLevel(bands, group: orb, of: orbCount))
             let horizontal = (time * (0.21 + 0.05 * Double(orb))).truncatingRemainder(dividingBy: 2 * .pi) + Double(orb) * 1.1
             let vertical = (time * (0.17 + 0.04 * Double(orb))).truncatingRemainder(dividingBy: 2 * .pi) + Double(orb) * 2.3
-            let position = CGPoint(x: center.x + side * 0.24 * CGFloat(sin(horizontal)),
-                                   y: center.y + side * 0.24 * CGFloat(cos(vertical)))
             let radius = side * (0.1 + 0.28 * level)
+            let travel = frameless ? min(side * 0.24, side * 0.5 - radius) : side * 0.24
+            let position = CGPoint(x: center.x + travel * CGFloat(sin(horizontal)),
+                                   y: center.y + travel * CGFloat(cos(vertical)))
             let color = colors.bottom.mix(with: colors.top, by: Double(orb) / Double(orbCount - 1))
             orbContext.fill(Path(ellipseIn: CGRect(x: position.x - radius, y: position.y - radius,
                                                    width: radius * 2, height: radius * 2)),
@@ -359,11 +387,11 @@ enum NPVisualizerStyle: String, CaseIterable, Identifiable {
     /// Rings sent out from the center by the bass, fading as they spread, around a core that beats with it.
     @MainActor
     private static func drawPulse(_ bands: [Float], history: NPVisualizerHistory, colors: Colors, time: TimeInterval,
-                                  in context: inout GraphicsContext, size: CGSize) {
+                                  in context: inout GraphicsContext, size: CGSize, frameless: Bool) {
         let center = CGPoint(x: size.width / 2, y: size.height / 2)
         let side = min(size.width, size.height)
         let innerRadius = side * 0.1
-        let outerRadius = hypot(size.width, size.height) / 2
+        let outerRadius = frameless ? side * 0.49 : hypot(size.width, size.height) / 2
         let fraction = history.fractionSinceLastRecord(at: time)
         if let newest = history.frames.last {
             for frame in history.frames where frame.index % 3 == 0 {
@@ -395,12 +423,12 @@ enum NPVisualizerStyle: String, CaseIterable, Identifiable {
 
     /// A mixing desk's level meters, one for each range with bass on the left, lit from the bottom.
     /// The top of each meter is lit in the second color, like the warning zone on a real desk.
-    private static func drawMixer(_ bands: [Float], colors: Colors, in context: inout GraphicsContext, size: CGSize) {
+    private static func drawMixer(_ bands: [Float], colors: Colors, in context: inout GraphicsContext, size: CGSize, frameless: Bool) {
         let channelCount = 12
         let segmentCount = 24
-        let padding = min(size.width, size.height) * 0.06
-        let channelSpacing: CGFloat = 5.0
-        let segmentSpacing: CGFloat = 2.0
+        let padding = frameless ? 0 : min(size.width, size.height) * 0.06
+        let channelSpacing: CGFloat = frameless ? size.width * 0.015 : 5.0
+        let segmentSpacing: CGFloat = frameless ? size.height * 0.01 : 2.0
         let meterWidth = (size.width - padding * 2 - channelSpacing * CGFloat(channelCount - 1)) / CGFloat(channelCount)
         let segmentHeight = (size.height - padding * 2 - segmentSpacing * CGFloat(segmentCount - 1)) / CGFloat(segmentCount)
         let warmColor = colors.bottom.mix(with: colors.top, by: 0.5)
@@ -425,7 +453,7 @@ enum NPVisualizerStyle: String, CaseIterable, Identifiable {
                 lit[zone].addRoundedRect(in: rect, cornerSize: CGSize(width: 1.5, height: 1.5))
             }
         }
-        context.fill(unlit, with: .color(.white.opacity(0.08)))
+        context.fill(unlit, with: .color((frameless ? colors.bottom : .white).opacity(0.08)))
         var glow = context
         glow.addFilter(.shadow(color: colors.bottom.opacity(0.6), radius: 4))
         for (zone, color) in [colors.bottom, warmColor, colors.top].enumerated() {

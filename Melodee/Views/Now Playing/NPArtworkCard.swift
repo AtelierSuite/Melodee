@@ -8,27 +8,12 @@ struct NPArtworkCard: View {
 
     var albumArt: Image
 
-    /// Remembers which face was showing, so the Now Playing sheet reopens to it.
-    @AppStorage(Self.showsVisualizerKey) private var showsVisualizer: Bool = false
-    /// Drives the flip. App storage changes don't carry the animation they were made in, so the
-    /// flip is animated from this state and the stored value is updated alongside it.
-    @State private var isShowingVisualizer: Bool
-    /// Whether the visualizer is showing every style to choose from.
-    @State private var isChoosingStyle: Bool = false
-
-    private static let showsVisualizerKey = "NowPlaying.ShowsVisualizer"
-
-    init(albumArt: Image) {
-        self.albumArt = albumArt
-        _isShowingVisualizer = State(initialValue: UserDefaults.standard.bool(forKey: Self.showsVisualizerKey))
-    }
+    @Binding var isShowingVisualizer: Bool
+    @State private var isChoosingStyle = false
 
     var body: some View {
-        // The artwork sizes the card, and both faces are drawn over it at the same size
-        albumArt
-            .resizable()
-            .scaledToFit()
-            .hidden()
+        // Keep the visualizer independent of the cover's aspect ratio.
+        Color.clear
             .overlay {
                 albumArt
                     .resizable()
@@ -40,35 +25,25 @@ struct NPArtworkCard: View {
                     .accessibilityHidden(true)
             }
             .overlay {
-                NPVisualizer(albumArt: albumArt,
-                             isFaceUp: isShowingVisualizer,
-                             isChoosingStyle: $isChoosingStyle)
-                    .modifier(CardFace())
+                NPVisualizer(isFaceUp: isShowingVisualizer, isChoosingStyle: $isChoosingStyle)
                     .modifier(FlipRotation(angle: isShowingVisualizer ? 180.0 : 0.0,
                                            isBack: true,
                                            isFlat: reduceMotion))
                     .accessibilityHidden(!isShowingVisualizer)
             }
             .background {
-                // Flips the card for VoiceOver, alongside the visualizer's own controls
-                Color.clear
-                    .contentShape(Rectangle())
-                    .accessibilityElement()
-                    .accessibilityAddTraits(.isButton)
-                    .accessibilityLabel(
-                        isShowingVisualizer ?
-                        String(localized: "NowPlaying.ShowArtwork") :
-                        String(localized: "NowPlaying.ShowVisualizer")
-                    )
-                    .accessibilityAction {
-                        flip()
-                    }
+                if !isShowingVisualizer {
+                    Color.clear
+                        .contentShape(Rectangle())
+                        .accessibilityElement()
+                        .accessibilityAddTraits(.isButton)
+                        .accessibilityLabel(Text("NowPlaying.ShowVisualizer"))
+                        .accessibilityAction { showVisualizer() }
+                        .onTapGesture { showVisualizer() }
+                }
             }
-            .contentShape(RoundedRectangle(cornerRadius: 16.0))
-            .onTapGesture {
-                // Taps while choosing a style are for the style picker
-                guard !isChoosingStyle else { return }
-                flip()
+            .onChange(of: isShowingVisualizer) { _, visible in
+                if !visible { isChoosingStyle = false }
             }
             .sensoryFeedback(.impact(weight: .light), trigger: isShowingVisualizer)
             // The style picker scrolls sideways, so swiping between tracks waits until it's closed
@@ -76,14 +51,10 @@ struct NPArtworkCard: View {
             .accessibilityElement(children: .contain)
     }
 
-    private func flip() {
+    private func showVisualizer() {
         withAnimation(reduceMotion ? .easeInOut(duration: 0.25) : .spring(duration: 0.6, bounce: 0.25)) {
-            isShowingVisualizer.toggle()
-            if !isShowingVisualizer {
-                isChoosingStyle = false
-            }
+            isShowingVisualizer = true
         }
-        showsVisualizer = isShowingVisualizer
     }
 }
 

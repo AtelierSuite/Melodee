@@ -4,6 +4,7 @@
 //
 
 import AppKit
+import SwiftUI
 
 /// The bar below the browser that shows what's playing and controls playback.
 final class NowPlayingBarViewController: NSViewController {
@@ -23,6 +24,8 @@ final class NowPlayingBarViewController: NSViewController {
     private let queueButton = NowPlayingBarViewController.button("list.bullet", "NowPlaying.Queue")
     private var playerObserver: NSObjectProtocol?
     private var progressTimer: Timer?
+    private let lyrics = AudioLyrics()
+    private var lyricsPopover: NSPopover?
     private var queuePopover: NSPopover?
 
     private static let timeFormatter: DateComponentsFormatter = {
@@ -205,7 +208,16 @@ final class NowPlayingBarViewController: NSViewController {
     }
 
     private func updateSubtitlesButton() {
-        subtitlesButton.isHidden = !player.isPlayingVideo
+        subtitlesButton.isHidden = player.currentFile == nil
+        if let file = player.currentFile, file.type == .audio {
+            let label = MacText.shared("Tag.Lyrics")
+            subtitlesButton.image = NSImage(systemSymbolName: "quote.bubble", accessibilityDescription: label)
+            subtitlesButton.toolTip = label
+            subtitlesButton.contentTintColor = .secondaryLabelColor
+            if lyricsPopover?.isShown == true { lyrics.load(file.path) }
+            return
+        }
+        lyricsPopover?.close()
         let isActive = player.subtitleController.selectedTrackID != nil
         let symbolName = isActive ? "captions.bubble.fill" : "captions.bubble"
         let label = MacText.shared("Subtitles.MenuTitle")
@@ -215,6 +227,23 @@ final class NowPlayingBarViewController: NSViewController {
     }
 
     @objc private func showSubtitlesMenu(_ sender: NSButton) {
+        if let file = player.currentFile, file.type == .audio {
+            if let lyricsPopover, lyricsPopover.isShown {
+                lyricsPopover.close()
+                return
+            }
+            lyrics.load(file.path, force: true)
+            let content = AudioLyricsView(lyrics: lyrics, currentTime: { [player] in
+                player.playbackTime?.currentTime ?? 0
+            }, seek: { [player] in player.seek(to: $0) })
+                .frame(width: 360, height: 420)
+            let popover = NSPopover()
+            popover.behavior = .transient
+            popover.contentViewController = NSHostingController(rootView: content)
+            popover.show(relativeTo: sender.bounds, of: sender, preferredEdge: .maxY)
+            lyricsPopover = popover
+            return
+        }
         let menu = NSMenu()
         SubtitleMenuBuilder.populate(menu, player: player, target: NSApp.delegate as? AppDelegate)
         menu.popUp(positioning: nil, at: NSPoint(x: 0, y: sender.bounds.height + 6), in: sender)

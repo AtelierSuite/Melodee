@@ -1,6 +1,5 @@
 @preconcurrency import AVFoundation
 import Foundation
-import Prelude
 import Videoglot
 
 /// Manages subtitle and synced-lyrics discovery, track selection, and cue timing for the playing video.
@@ -72,7 +71,7 @@ final class VideoSubtitleController {
         let url = videoURL
         loadTask = Task { [weak self] in
             async let sidecars = Self.discoverSidecarTracks(for: url)
-            async let lyricsDoc = Self.loadEmbeddedLyrics(for: url)
+            async let lyricsDoc = EmbeddedLyrics.document(for: url)
             async let legibleGroup: AVMediaSelectionGroup? = try? await item.asset.loadMediaSelectionGroup(for: .legible)
 
             let resolvedSidecars = await sidecars
@@ -100,7 +99,7 @@ final class VideoSubtitleController {
         let url = videoURL
         loadTask = Task { [weak self] in
             async let sidecars = Self.discoverSidecarTracks(for: url)
-            async let lyricsDoc = Self.loadEmbeddedLyrics(for: url)
+            async let lyricsDoc = EmbeddedLyrics.document(for: url)
 
             let resolvedSidecars = await sidecars
             let resolvedLyrics = await lyricsDoc
@@ -129,7 +128,7 @@ final class VideoSubtitleController {
         loadTask?.cancel()
         loadTask = Task { [weak self] in
             async let sidecars = Self.discoverSidecarTracks(for: url)
-            async let lyricsDoc = Self.loadEmbeddedLyrics(for: url)
+            async let lyricsDoc = EmbeddedLyrics.document(for: url)
             let resolvedSidecars = await sidecars
             let resolvedLyrics = await lyricsDoc
             guard !Task.isCancelled, let self, self.videoURL == url else { return }
@@ -468,27 +467,5 @@ final class VideoSubtitleController {
                 )
             }
         }.value
-    }
-
-    /// Reads embedded lyrics from TagLib (`LYRICS` property, matching the tag editor) and AVURLAsset metadata.
-    private nonisolated static func loadEmbeddedLyrics(for videoURL: URL) async -> TimedTextDocument? {
-        let tagLibLyrics: String? = await Task.detached(priority: .utility) {
-            let path = videoURL.path(percentEncoded: false)
-            guard TagLibFile.supportedExtensions().contains(videoURL.pathExtension.lowercased()),
-                  let tagFile = TagLibFile(path: path),
-                  let values = tagFile.properties["LYRICS"] else {
-                return nil
-            }
-            let joined = values.joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines)
-            return joined.isEmpty ? nil : joined
-        }.value
-
-        if let tagLibLyrics {
-            return TimedTextCodec.parseEmbeddedLyrics(tagLibLyrics)
-        }
-        if let avLyrics = await Videoglot.extractEmbeddedLyrics(from: videoURL) {
-            return TimedTextCodec.parseEmbeddedLyrics(avLyrics)
-        }
-        return nil
     }
 }
