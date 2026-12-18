@@ -13,3 +13,8 @@ export BUILD_DIR="$CI_DERIVED_DATA_PATH/Build/"
 
 "$CI_PRIMARY_REPOSITORY_PATH/Scripts/generate_licenses.sh"
 "$CI_PRIMARY_REPOSITORY_PATH/Scripts/generate_licenses.sh" "$CI_PRIMARY_REPOSITORY_PATH/MelodeeMac/Licenses.plist"
+
+# Public client identifier only. Never embed a server-side API key.
+if [[ -n "${LRCLIB_APP_ID:-}" ]]; then
+    /usr/bin/plutil -replace LRCLIBAppID -string "$LRCLIB_APP_ID" Melodee/Info.plist
+fi

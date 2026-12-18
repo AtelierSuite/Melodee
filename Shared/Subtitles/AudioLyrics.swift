@@ -11,12 +11,42 @@ final class AudioLyrics {
     private var revision: UUID?
     private var task: Task<Void, Never>?
 
+    #if os(iOS)
+    enum LookupState { case available, missing, failed }
+    var query: LyricsQuery?
+    private(set) var lookupState = LookupState.available
+
+    func lookup() {
+        guard let query, !isLoading, document == nil else { return }
+        isLoading = true
+        task = Task {
+            do {
+                let entry = try await LRCLIB.shared.lookup(query)
+                guard !Task.isCancelled else { return }
+                display(entry)
+            } catch {
+                guard !Task.isCancelled else { return }
+                lookupState = .failed
+            }
+            isLoading = false
+        }
+    }
+
+    private func display(_ entry: LRCLIB.Entry) {
+        document = entry.lyrics.map(TimedTextCodec.parseEmbeddedLyrics)
+        if document == nil { lookupState = .missing }
+    }
+    #endif
+
     func load(_ path: String?, revision: UUID? = nil, force: Bool = false) {
         guard force || self.path != path || self.revision != revision else { return }
         self.path = path
         self.revision = revision
         task?.cancel()
         document = nil
+        #if os(iOS)
+        lookupState = .available
+        #endif
         isLoading = path != nil
         guard let path else { return }
         task = Task {
@@ -31,6 +61,13 @@ final class AudioLyrics {
             }
             guard !Task.isCancelled else { return }
             document = result
+            #if os(iOS)
+            if result == nil, let query, let entry = await LRCLIB.shared.cached(query) {
+                guard !Task.isCancelled else { return }
+                display(entry)
+            }
+            guard !Task.isCancelled else { return }
+            #endif
             isLoading = false
         }
     }
@@ -117,7 +154,31 @@ struct AudioLyricsView: View {
             }
             .scrollIndicators(.hidden)
         } else {
+            #if os(iOS)
+            if lyrics.query != nil {
+                VStack(spacing: 12) {
+                    switch lyrics.lookupState {
+                    case .available:
+                        Text("NowPlaying.LyricsPrompt")
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
+                        Button("NowPlaying.LookupLyrics") { lyrics.lookup() }
+                            .buttonStyle(.glass)
+                    case .missing:
+                        Text("NowPlaying.LyricsNotFound")
+                    case .failed:
+                        Text("NowPlaying.LyricsFailure")
+                        Button("NowPlaying.RetryLyrics") { lyrics.lookup() }
+                            .buttonStyle(.glass)
+                    }
+                }
+                .multilineTextAlignment(.center)
+            } else {
+                ContentUnavailableView("NowPlaying.NoLyrics", systemImage: "quote.bubble")
+            }
+            #else
             ContentUnavailableView("NowPlaying.NoLyrics", systemImage: "quote.bubble")
+            #endif
         }
     }
 }

@@ -1674,6 +1674,13 @@ extension MediaPlayerManager {
     @MainActor
     func loadAudioLyrics(force: Bool = false) {
         let file = currentlyPlayingFile()
+        if let file, file.type == .audio {
+            refreshMetadataCacheIfNeeded(for: file)
+            audioLyrics.query = LyricsQuery(title: cachedTitle, artist: cachedArtist, album: cachedAlbum,
+                                           duration: playbackTime()?.totalTime)
+        } else {
+            audioLyrics.query = nil
+        }
         audioLyrics.load(file?.type == .audio ? file?.path : nil,
                          revision: metadataRefreshTrigger, force: force)
     }
