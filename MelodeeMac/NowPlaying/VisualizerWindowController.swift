@@ -24,12 +24,7 @@ final class VisualizerWindowController: NSWindowController, NSWindowDelegate {
         )
         window.isRestorable = false
         window.isReleasedWhenClosed = false
-        window.backgroundColor = .black
-        // Keep the native window controls and draggable toolbar over the artwork.
-        window.titleVisibility = .hidden
-        window.titlebarAppearsTransparent = true
-        window.titlebarSeparatorStyle = .none
-        window.toolbarStyle = .unified
+        window.configurePlaybackAppearance()
         window.title = MacText.shared("NowPlaying.Visualizer")
         window.contentMinSize = NSSize(width: 440, height: 340)
         window.center()

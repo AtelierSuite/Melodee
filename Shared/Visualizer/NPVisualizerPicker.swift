@@ -64,17 +64,6 @@ struct NPVisualizerPicker: View {
                 Spacer(minLength: 0.0)
             }
             .frame(width: geometry.size.width, height: geometry.size.height)
-#if os(macOS)
-            // A mouse can't swipe the carousel, so arrows either side step through it
-            .overlay {
-                HStack {
-                    stepButton(by: -1, systemImage: "chevron.backward")
-                    Spacer(minLength: previewSide)
-                    stepButton(by: 1, systemImage: "chevron.forward")
-                }
-                .frame(maxWidth: previewSide + 160.0)
-            }
-#endif
         }
         .onAppear {
             centeredStyle = selection
@@ -115,29 +104,4 @@ struct NPVisualizerPicker: View {
         .accessibilityAddTraits(isSelected ? .isSelected : [])
         .id(style)
     }
-
-#if os(macOS)
-    private func stepButton(by offset: Int, systemImage: String) -> some View {
-        let styles = NPVisualizerStyle.allCases
-        let currentIndex = centeredStyle.flatMap(styles.firstIndex(of:)) ?? 0
-        let newIndex = currentIndex + offset
-        return Button {
-            guard styles.indices.contains(newIndex) else { return }
-            withAnimation(.smooth) {
-                centeredStyle = styles[newIndex]
-            }
-        } label: {
-            Image(systemName: systemImage)
-                .font(.system(size: 18.0, weight: .semibold))
-                .frame(width: 28.0, height: 28.0)
-        }
-        .buttonStyle(.glass(.clear))
-        .buttonBorderShape(.circle)
-        .controlSize(.large)
-        .foregroundStyle(.white)
-        .opacity(styles.indices.contains(newIndex) ? 1.0 : 0.0)
-        .disabled(!styles.indices.contains(newIndex))
-        .accessibilityHidden(true)
-    }
-#endif
 }

@@ -52,16 +52,7 @@ struct VisualizerView: View {
 
     var body: some View {
         ZStack {
-            // Overlaid on the black, so the filled artwork can't make the window's content bigger than the screen
-            Color.black
-                .overlay {
-                    artworkImage
-                        .resizable()
-                        .scaledToFill()
-                        .blur(radius: 60.0)
-                        .opacity(model.showsVisualizer ? 0.45 : 0.6)
-                }
-                .clipped()
+            PlaybackBackdrop(artwork: model.artwork, opacity: model.showsVisualizer ? 0.45 : 0.6)
             if model.showsVisualizer {
                 visualizer
                     .transition(.opacity)
