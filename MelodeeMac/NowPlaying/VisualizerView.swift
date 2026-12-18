@@ -23,17 +23,9 @@ final class VisualizerModel {
     var showsVisualizer: Bool = false
     /// Whether the visualizer is showing every style to choose from.
     var isChoosingStyle: Bool = false
-
-    /// Counts the mouse's movements over the window, which bring the buttons back.
-    var mouseMoveCount: Int = 0
-
-    /// Called when the close button is clicked.
-    var onClose: () -> Void = { }
 }
 
-/// The album art filling the screen, which fades to the visualizer when clicked.
-///
-/// The close and style buttons show while the mouse moves, and hide along with the cursor once it rests.
+/// Click the canvas to switch between artwork and the live visualizer.
 struct VisualizerView: View {
 
     @Bindable var model: VisualizerModel
@@ -43,8 +35,6 @@ struct VisualizerView: View {
     @State private var palette: [Color] = []
     @State private var history = NPVisualizerHistory()
     @State private var isAnalysing: Bool = false
-    @State private var showsControls: Bool = true
-    @State private var hideControlsTask: Task<Void, Never>?
 
     private let player = MacServices.shared.player
 
@@ -62,16 +52,7 @@ struct VisualizerView: View {
 
     var body: some View {
         ZStack {
-            // Overlaid on the black, so the filled artwork can't make the window's content bigger than the screen
-            Color.black
-                .overlay {
-                    artworkImage
-                        .resizable()
-                        .scaledToFill()
-                        .blur(radius: 60.0)
-                        .opacity(model.showsVisualizer ? 0.45 : 0.6)
-                }
-                .clipped()
+            PlaybackBackdrop(artwork: model.artwork, opacity: model.showsVisualizer ? 0.45 : 0.6)
             if model.showsVisualizer {
                 visualizer
                     .transition(.opacity)
@@ -81,25 +62,20 @@ struct VisualizerView: View {
             }
         }
         .ignoresSafeArea()
-        .overlay(alignment: .topLeading) {
-            closeButton
-        }
-        .overlay(alignment: .topTrailing) {
-            if model.showsVisualizer {
-                switchButton
-                    .transition(.opacity)
+        .toolbar {
+            ToolbarSpacer(.flexible, placement: .primaryAction)
+            ToolbarItem(placement: .primaryAction) {
+                Button(switchLabel, systemImage: model.isChoosingStyle ? "chevron.backward" : "arrow.left.arrow.right") {
+                    withAnimation(switchAnimation) {
+                        model.showsVisualizer = true
+                        model.isChoosingStyle.toggle()
+                    }
+                }
+                .help(switchLabel)
             }
-        }
-        .onChange(of: model.mouseMoveCount) {
-            revealControls()
         }
         .onChange(of: shouldAnalyse, initial: true) { _, newValue in
             setAnalysing(newValue)
-        }
-        .onChange(of: model.isShown) { _, isShown in
-            if isShown {
-                revealControls()
-            }
         }
         .onDisappear {
             setAnalysing(false)
@@ -172,8 +148,6 @@ struct VisualizerView: View {
                 .transition(.opacity.combined(with: .scale(scale: 1.15)))
             } else {
                 NPVisualizerCanvas(style: style, frame: frame)
-                    .padding(.horizontal, 48.0)
-                    .padding(.vertical, 64.0)
                     .contentShape(Rectangle())
                     .onTapGesture {
                         setShowsVisualizer(false)
@@ -200,40 +174,6 @@ struct VisualizerView: View {
 
     // MARK: Controls
 
-    private var closeButton: some View {
-        Button {
-            model.onClose()
-        } label: {
-            Image(systemName: "xmark")
-                .font(.system(size: 16.0, weight: .semibold))
-                .frame(width: 24.0, height: 24.0)
-        }
-        .modifier(OverlayButtonStyle(isVisible: showsControls))
-        .help(MacText.string("Menu.Close"))
-        .accessibilityLabel(MacText.string("Menu.Close"))
-    }
-
-    private var switchButton: some View {
-        Button {
-            withAnimation(switchAnimation) {
-                model.isChoosingStyle.toggle()
-            }
-        } label: {
-            Group {
-                if model.isChoosingStyle {
-                    Image(systemName: "chevron.backward")
-                } else {
-                    Image(systemName: "arrow.left.arrow.right")
-                }
-            }
-            .font(.system(size: 16.0, weight: .semibold))
-            .frame(width: 24.0, height: 24.0)
-        }
-        .modifier(OverlayButtonStyle(isVisible: showsControls || model.isChoosingStyle))
-        .help(switchLabel)
-        .accessibilityLabel(switchLabel)
-    }
-
     private var switchLabel: String {
         model.isChoosingStyle ? String(localized: "Shared.Cancel") : String(localized: "NowPlaying.ChooseVisualizer")
     }
@@ -246,24 +186,6 @@ struct VisualizerView: View {
         style = newStyle
         withAnimation(switchAnimation) {
             model.isChoosingStyle = false
-        }
-    }
-
-    /// Shows the buttons and cursor, and hides them again once the mouse rests for a few seconds.
-    private func revealControls() {
-        if !showsControls {
-            withAnimation(.easeOut(duration: 0.2)) {
-                showsControls = true
-            }
-        }
-        hideControlsTask?.cancel()
-        hideControlsTask = Task {
-            try? await Task.sleep(for: .seconds(3))
-            guard !Task.isCancelled, model.isShown else { return }
-            withAnimation(.easeIn(duration: 0.4)) {
-                showsControls = false
-            }
-            NSCursor.setHiddenUntilMouseMoves(true)
         }
     }
 

@@ -132,3 +132,12 @@ public struct SidecarTimedTextFile: Identifiable, Hashable, Sendable {
         return trimmed
     }
 }
+
+extension TimedTextCodec {
+    /// Only use the exact song stem. A suffix such as "-live" could belong to another recording.
+    public static func lyricsSidecar(for audioURL: URL) -> TimedTextDocument? {
+        let url = audioURL.deletingPathExtension().appendingPathExtension("lrc")
+        guard let document = try? parse(contentsOf: url), document.hasTimedCues else { return nil }
+        return document
+    }
+}

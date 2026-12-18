@@ -12,6 +12,8 @@ import UIKit
 @Observable
 final class VisualizerPictureInPicture: NSObject {
 
+    private var showsLyrics = false
+
     private(set) var isActive: Bool = false
 
     @ObservationIgnored private weak var mediaPlayer: MediaPlayerManager?
@@ -85,10 +87,11 @@ final class VisualizerPictureInPicture: NSObject {
         controller?.stopPictureInPicture()
     }
 
-    func toggle() {
+    func toggle(showLyrics: Bool = false) {
         if isActive {
             stop()
         } else {
+            showsLyrics = showLyrics
             start()
         }
     }
@@ -207,7 +210,8 @@ final class VisualizerPictureInPicture: NSObject {
             rawValue: UserDefaults.standard.string(forKey: NPVisualizerStyle.storageKey) ?? ""
         ) ?? .bars
         let frame = NPVisualizerFrame(bands: levels.bands, time: time, colors: colors, history: history)
-        let content = VisualizerPictureInPictureFrame(style: style, frame: frame, background: background)
+        let line = showsLyrics ? mediaPlayer.audioLyrics.document?.activeText(at: mediaPlayer.playbackTime()?.currentTime ?? 0) : nil
+        let content = VisualizerPictureInPictureFrame(style: style, frame: frame, background: background, line: line)
             .frame(width: Self.pointSize.width, height: Self.pointSize.height)
         guard let pixelBuffer = draw(content), let sampleBuffer = makeSampleBuffer(from: pixelBuffer) else { return }
         let layer = displayView.sampleBufferDisplayLayer
@@ -286,6 +290,7 @@ final class VisualizerPictureInPicture: NSObject {
         let key = "\(mediaPlayer.currentlyPlayingID)|\(mediaPlayer.metadataRefreshTrigger)"
         guard key != artworkKey else { return }
         artworkKey = key
+        if showsLyrics { mediaPlayer.loadAudioLyrics() }
         let artwork = mediaPlayer.albumArt()
         background = Self.blurredBackground(from: artwork).map { Image(uiImage: $0) }
         if let cgImage = mediaPlayer.embeddedAlbumArt()?.cgImage {
@@ -415,6 +420,7 @@ private struct VisualizerPictureInPictureFrame: View {
     let style: NPVisualizerStyle
     let frame: NPVisualizerFrame
     let background: Image?
+    let line: String?
 
     var body: some View {
         ZStack {
@@ -426,6 +432,19 @@ private struct VisualizerPictureInPictureFrame: View {
                     .opacity(0.45)
             }
             NPVisualizerCanvas(style: style, frame: frame)
+                .opacity(line == nil ? 1 : 0.2)
+        }
+        .overlay {
+            if let line {
+                Text(line)
+                    .font(.system(size: 32, weight: .bold))
+                    .foregroundStyle(.white)
+                    .multilineTextAlignment(.center)
+                    .minimumScaleFactor(0.5)
+                    .lineLimit(5)
+                    .shadow(radius: 3)
+                    .padding(18)
+            }
         }
         .clipped()
     }

@@ -13,6 +13,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var videoWindowController: VideoWindowController?
     private var subtitleEditorWindows: [String: SubtitleEditorWindowController] = [:]
 
+    @objc func showLyrics(_ sender: Any?) {
+        LyricsWindowController.shared.present()
+    }
+
+    @objc func showVisualizer(_ sender: Any?) {
+        VisualizerWindowController.shared.present()
+    }
+
     func applicationWillFinishLaunching(_ notification: Notification) {
         NSWindow.allowsAutomaticWindowTabbing = false
         NSApp.mainMenu = MainMenuBuilder.build()
@@ -194,6 +202,8 @@ extension AppDelegate: NSMenuItemValidation {
 
     func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
         switch menuItem.action {
+        case #selector(showLyrics(_:)), #selector(showVisualizer(_:)):
+            return player.currentFile?.type == .audio
         case #selector(togglePlayPause(_:)):
             menuItem.title = MacText.string(player.isPlaying ? "NowPlaying.Pause" : "NowPlaying.Play")
             // Space types a space while editing text, so leave it to the text field

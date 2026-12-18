@@ -39,19 +39,46 @@ struct NPControllerSection: View {
     var videoFrame: NPScreenFrameReference
     /// Opens the lyrics and subtitle editor for the playing video.
     var onEditSubtitles: (() -> Void)? = nil
+    @State private var showsLyrics = false
+    @AppStorage("NowPlaying.ShowsVisualizer") private var showsVisualizer = false
     let onOpenEqualizer: () -> Void
     let onOpenLevelVolume: () -> Void
 
     let updateTimer = Timer.publish(every: 0.25, on: .current, in: .common).autoconnect()
 
+    private enum DisplayMode { case artwork, visualizer, lyrics }
+
+    private var displayMode: Binding<DisplayMode> {
+        Binding {
+            showsLyrics ? .lyrics : (showsVisualizer ? .visualizer : .artwork)
+        } set: { mode in
+            showsLyrics = mode == .lyrics
+            if !showsLyrics { showsVisualizer = mode == .visualizer }
+        }
+    }
+
     var body: some View {
         Section {
-            Group {
+            VStack(spacing: 16) {
+                if mediaPlayer.currentlyPlayingFile()?.type == .audio {
+                    Picker(selection: displayMode) {
+                        Text("OnlineLookup.AlbumArt").tag(DisplayMode.artwork)
+                        Text("NowPlaying.Visualizer").tag(DisplayMode.visualizer)
+                        Text("Tag.Lyrics").tag(DisplayMode.lyrics)
+                    } label: {
+                        Text("NowPlaying.DisplayMode")
+                    }
+                    .pickerStyle(.segmented)
+                    .frame(maxWidth: 440)
+                }
+
                 switch layout {
                 case .stacked:
                     VStack(alignment: .center, spacing: 16.0) {
-                        artworkWithMixVolume
-                            .frame(maxWidth: .infinity)
+                        // Keep the List row stable while the slider takes width from the artwork.
+                        Color.clear
+                            .aspectRatio(artworkAspectRatio, contentMode: .fit)
+                            .overlay { artworkWithMixVolume }
                             .padding(.bottom, 4.0)
                         trackDetails
                         seekBar
@@ -180,8 +207,10 @@ struct NPControllerSection: View {
                         .opacity(0.3)
                 )
                 .animation(.default.speed(2), value: mediaPlayer.videoAspectRatio)
+            } else if showsLyrics, mediaPlayer.currentlyPlayingFile()?.type == .audio {
+                NPLyricsOverlay()
             } else {
-                NPArtworkCard(albumArt: albumArt)
+                NPArtworkCard(albumArt: albumArt, isShowingVisualizer: $showsVisualizer)
             }
         }
         .aspectRatio(artworkAspectRatio, contentMode: .fit)
@@ -194,10 +223,12 @@ struct NPControllerSection: View {
         artwork
             .padding(.trailing, mixVolumeWidth)
             .overlay(alignment: .trailing) {
-                if mediaPlayer.playbackMode == .mixed {
-                    NPMixVolumeSlider()
-                        .transition(.offset(x: NPMixVolumeSlider.width + 12.0).combined(with: .opacity))
-                }
+                let mixed = mediaPlayer.playbackMode == .mixed
+                NPMixVolumeSlider()
+                    .opacity(mixed ? 1 : 0)
+                    .offset(x: mixed || reduceMotion ? 0 : NPMixVolumeSlider.width + 12)
+                    .allowsHitTesting(mixed)
+                    .accessibilityHidden(!mixed)
             }
     }
 

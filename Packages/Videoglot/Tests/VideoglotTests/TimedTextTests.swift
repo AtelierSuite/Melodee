@@ -6,6 +6,26 @@ import Testing
 
 @Suite struct TimedTextCodecTests {
 
+    @Test func songLyricsSidecar() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let song = folder.appendingPathComponent("Song.mp3")
+        let lrc = folder.appendingPathComponent("Song.lrc")
+        let text = "[00:01.00][00:08.00]Chorus\n[00:04.00]\n[00:10.00]Verse"
+        try text.write(to: folder.appendingPathComponent("Song-live.lrc"), atomically: true, encoding: .utf8)
+        #expect(TimedTextCodec.lyricsSidecar(for: song) == nil)
+        try "untimed".write(to: lrc, atomically: true, encoding: .utf8)
+        #expect(TimedTextCodec.lyricsSidecar(for: song) == nil)
+        try text.write(to: lrc, atomically: true, encoding: .utf8)
+        let document = try #require(TimedTextCodec.lyricsSidecar(for: song))
+        #expect(document.activeText(at: 0) == nil)
+        #expect(document.activeText(at: 1) == "Chorus")
+        #expect(document.activeText(at: 5) == nil)
+        #expect(document.activeText(at: 10) == "Verse")
+        #expect(document.activeText(at: 9) == "Chorus")
+    }
+
     @Test func parsesAndSerializesSRT() {
         let srt = """
         1

@@ -1,7 +1,6 @@
 @preconcurrency import AVFoundation
 import CoreMedia
 import Foundation
-import Prelude
 import Videoglot
 
 /// Identifies what track is currently open in the subtitle & lyrics editor.
@@ -188,7 +187,7 @@ final class SubtitleEditorModel {
             SidecarTimedTextFile.discover(for: url)
         }.value
         let foundEmbedded = (try? await Videoglot.embeddedSubtitleTracks(in: url)) ?? []
-        let foundLyrics = await Self.readEmbeddedLyricsString(from: url)
+        let foundLyrics = await EmbeddedLyrics.read(from: url)
 
         sidecarFiles = foundSidecars
         embeddedTracks = foundEmbedded
@@ -233,7 +232,7 @@ final class SubtitleEditorModel {
                 document = TimedTextDocument(title: info.title, languageCode: info.effectiveLanguageCode, isLyrics: false)
             }
         case .embeddedLyrics:
-            if let raw = await Self.readEmbeddedLyricsString(from: videoURL) {
+            if let raw = await EmbeddedLyrics.read(from: videoURL) {
                 let parsed = TimedTextCodec.parseEmbeddedLyrics(raw)
                 if parsed.hasTimedCues {
                     document = parsed
@@ -613,23 +612,6 @@ final class SubtitleEditorModel {
             errorMessage = error.localizedDescription
             return false
         }
-    }
-
-    private nonisolated static func readEmbeddedLyricsString(from videoURL: URL) async -> String? {
-        let tagLibLyrics: String? = await Task.detached(priority: .userInitiated) {
-            let path = videoURL.path(percentEncoded: false)
-            guard TagLibFile.supportedExtensions().contains(videoURL.pathExtension.lowercased()),
-                  let tagFile = TagLibFile(path: path),
-                  let values = tagFile.properties["LYRICS"] else {
-                return nil
-            }
-            let joined = values.joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines)
-            return joined.isEmpty ? nil : joined
-        }.value
-        if let tagLibLyrics {
-            return tagLibLyrics
-        }
-        return await Videoglot.extractEmbeddedLyrics(from: videoURL)
     }
 
     /// Formats seconds as `MM:SS.d` or `H:MM:SS.d` for cue timing controls.

@@ -4,6 +4,7 @@
 //
 
 import AppKit
+import SwiftUI
 
 /// The bar below the browser that shows what's playing and controls playback.
 final class NowPlayingBarViewController: NSViewController {
@@ -37,7 +38,7 @@ final class NowPlayingBarViewController: NSViewController {
         artworkView.wantsLayer = true
         artworkView.layer?.cornerRadius = 6
         artworkView.layer?.masksToBounds = true
-        // Clicking the artwork shows it over the whole screen, where it can turn into the visualizer
+        // Clicking the artwork shows it in the visualizer window
         artworkView.addGestureRecognizer(NSClickGestureRecognizer(target: self, action: #selector(showVisualizer(_:))))
         artworkView.toolTip = MacText.shared("NowPlaying.ShowVisualizer")
         artworkView.setAccessibilityRole(.button)
@@ -205,7 +206,14 @@ final class NowPlayingBarViewController: NSViewController {
     }
 
     private func updateSubtitlesButton() {
-        subtitlesButton.isHidden = !player.isPlayingVideo
+        subtitlesButton.isHidden = player.currentFile == nil
+        if let file = player.currentFile, file.type == .audio {
+            let label = MacText.shared("Tag.Lyrics")
+            subtitlesButton.image = NSImage(systemSymbolName: "quote.bubble", accessibilityDescription: label)
+            subtitlesButton.toolTip = label
+            subtitlesButton.contentTintColor = .secondaryLabelColor
+            return
+        }
         let isActive = player.subtitleController.selectedTrackID != nil
         let symbolName = isActive ? "captions.bubble.fill" : "captions.bubble"
         let label = MacText.shared("Subtitles.MenuTitle")
@@ -215,6 +223,10 @@ final class NowPlayingBarViewController: NSViewController {
     }
 
     @objc private func showSubtitlesMenu(_ sender: NSButton) {
+        if let file = player.currentFile, file.type == .audio {
+            LyricsWindowController.shared.present()
+            return
+        }
         let menu = NSMenu()
         SubtitleMenuBuilder.populate(menu, player: player, target: NSApp.delegate as? AppDelegate)
         menu.popUp(positioning: nil, at: NSPoint(x: 0, y: sender.bounds.height + 6), in: sender)
@@ -281,7 +293,7 @@ final class NowPlayingBarViewController: NSViewController {
     @objc private func showVisualizer(_ sender: Any?) {
         // Videos show in their own window, and play outside the audio engine the visualizer listens to
         guard player.currentFile != nil, !player.isPlayingVideo else { return }
-        VisualizerWindowController.shared.show(over: view.window)
+        VisualizerWindowController.shared.present()
     }
 
     @objc private func cycleRepeatMode(_ sender: Any?) {
