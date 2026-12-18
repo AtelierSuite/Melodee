@@ -91,7 +91,17 @@ class MediaPlayerManager: NSObject, AudioPlayer.Delegate {
             PlaybackMode.current = playbackMode
             applyOutputVolume()
             if isPlaybackActive, !isPaused {
-                activateAudioSession()
+                guard activateAudioSession() else {
+                    pause()
+                    return
+                }
+            } else if playbackMode == .mixed {
+                // Clear a previous exclusive category before the paused engine can restart.
+                do {
+                    try configurePlaybackCategory()
+                } catch {
+                    debugPrint(error.localizedDescription)
+                }
             }
             setNowPlaying()
         }
@@ -592,7 +602,18 @@ class MediaPlayerManager: NSObject, AudioPlayer.Delegate {
     }
 
     private func loadAndPlay(_ file: FSFile, from startTime: TimeInterval? = nil) {
-        activateAudioSession()
+        guard activateAudioSession() else {
+            isPlaybackActive = true
+            isPaused = true
+            // Keep the selected item cued for retry, without resuming the outgoing video.
+            unloadStandardVideo()
+            extendedVideoPlayer.stop()
+            activeVideoEngine = nil
+            pendingResumeTime = startTime ?? 0
+            loadPendingTotalTime(for: file)
+            setNowPlaying()
+            return
+        }
         prepareLevelVolume(for: file)
         let url = URL(fileURLWithPath: file.path)
         let startTime = startTime.flatMap { $0 > 0 ? $0 : nil }
@@ -766,22 +787,36 @@ class MediaPlayerManager: NSObject, AudioPlayer.Delegate {
         onPlaybackStart?(file)
     }
 
-    private func activateAudioSession() {
-        MainActor.assumeIsolated {
-            UIApplication.shared.beginReceivingRemoteControlEvents()
+    private func configurePlaybackCategory() throws {
+        let options: AVAudioSession.CategoryOptions = playbackMode == .mixed ? [.mixWithOthers] : []
+        if audioSession.category != .playback || audioSession.categoryOptions != options {
+            try audioSession.setCategory(.playback, options: options)
         }
+    }
+
+    private func activateAudioSession() -> Bool {
         do {
-            try audioSession.setCategory(.playback, options: playbackMode == .mixed ? [.mixWithOthers] : [])
+            try configurePlaybackCategory()
+            // Starting an engine can implicitly activate the previous, exclusive session.
+            guard playbackMode != .mixed || audioSession.categoryOptions.contains(.mixWithOthers) else {
+                debugPrint("Audio session did not enable mixing.")
+                return false
+            }
             try audioSession.setActive(true)
+            MainActor.assumeIsolated {
+                UIApplication.shared.beginReceivingRemoteControlEvents()
+            }
+            return true
         } catch {
             debugPrint(error.localizedDescription)
+            return false
         }
     }
 
     func play() {
         shouldResumeAfterInterruption = false
-        activateAudioSession()
         if isPlayingExtendedVideo(), extendedVideoPlayer.hasMedia {
+            guard activateAudioSession() else { return }
             extendedVideoPlayer.resume()
             isPlaybackActive = true
             isPaused = false
@@ -789,6 +824,7 @@ class MediaPlayerManager: NSObject, AudioPlayer.Delegate {
             return
         }
         if isCurrentlyPlayingVideo(), let item = videoPlayer.currentItem {
+            guard activateAudioSession() else { return }
             // Restart from the top if the video previously played to the end
             if item.duration.isValid, !item.duration.isIndefinite, item.currentTime() >= item.duration {
                 videoPlayer.seek(to: .zero)
@@ -802,6 +838,7 @@ class MediaPlayerManager: NSObject, AudioPlayer.Delegate {
         // A route change or audio session interruption (e.g. AirPods) can stop the engine
         // while keeping the current decoder, so resume it rather than reloading from the start.
         if audioPlayer.isPaused || (audioPlayer.isStopped && audioPlayer.nowPlaying != nil) {
+            guard activateAudioSession() else { return }
             do {
                 try audioPlayer.play()
                 isPlaybackActive = true
@@ -987,10 +1024,10 @@ class MediaPlayerManager: NSObject, AudioPlayer.Delegate {
         cancelScrubbing()
         guard isPlaybackActive, supportsSeeking(),
               let file = currentlyPlayingFile(), let time = playbackTime() else { return }
+        guard activateAudioSession() else { return }
         scrubDirection = direction
         scrubTotalTime = time.totalTime
         scrubResumesPlayback = !isPaused
-        activateAudioSession()
         let isFileLoaded = pendingResumeTime == nil
         if file.type == .video, isFileLoaded, beginVideoRateScrubbing(direction) {
             return
@@ -1465,7 +1502,7 @@ class MediaPlayerManager: NSObject, AudioPlayer.Delegate {
             managerRef.shouldResumeAfterInterruption = false
             managerRef.isPaused = true
             if managerRef.isPlaybackActive {
-                managerRef.activateAudioSession()
+                _ = managerRef.activateAudioSession()
             }
             managerRef.setNowPlaying()
         }
