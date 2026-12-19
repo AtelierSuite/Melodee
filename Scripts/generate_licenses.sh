@@ -10,15 +10,29 @@ mkdir -p "$(dirname "$OUTPUT")"
 echo '{}' | plutil -convert xml1 -o "$OUTPUT" -
 plutil -insert dependencies -array "$OUTPUT"
 
+INDEX=0
+append_attribution() {
+    plutil -insert "dependencies.$INDEX" -dictionary "$OUTPUT"
+    plutil -insert "dependencies.$INDEX.name" -string "$1" "$OUTPUT"
+    plutil -insert "dependencies.$INDEX.licenseText" -string "$2" "$OUTPUT"
+
+    INDEX=$((INDEX + 1))
+}
+
+append_attribution "LRCLIB" $'Lyrics provided by LRCLIB.\nhttps://lrclib.net/'
+append_attribution "MusicBrainz" $'Music metadata provided by MusicBrainz contributors.\nhttps://musicbrainz.org/'
+append_attribution "Shazam" $'Music recognition provided by Shazam (Apple).\nhttps://www.shazam.com/'
+append_attribution "iTunes" $'Music metadata and artwork provided by iTunes (Apple).\nhttps://itunes.apple.com/'
+
 if [ ! -f "$RESOLVED" ]; then
     echo "warning: Package.resolved not found at $RESOLVED"
-    echo "Generated $OUTPUT with 0 entries"
+    echo "Generated $OUTPUT with $INDEX entries"
     exit 0
 fi
 
 if [ ! -d "$CHECKOUTS" ]; then
     echo "warning: SourcePackages/checkouts not found at $CHECKOUTS"
-    echo "Generated $OUTPUT with 0 entries"
+    echo "Generated $OUTPUT with $INDEX entries"
     exit 0
 fi
 
@@ -78,8 +92,6 @@ done
 SORTED_TSV=$(mktemp)
 sort -t $'\t' -k1,1 "$ENTRIES_TSV" > "$SORTED_TSV"
 
-INDEX=0
-COUNT=0
 while IFS=$'\t' read -r _ name paths; do
     IFS='|' read -r -a path_array <<< "$paths"
 
@@ -96,14 +108,9 @@ while IFS=$'\t' read -r _ name paths; do
         TEXT=$(tr -d '\000-\010\013\014\016-\037' < "${path_array[0]}")
     fi
 
-    plutil -insert "dependencies.$INDEX" -dictionary "$OUTPUT"
-    plutil -insert "dependencies.$INDEX.name" -string "$name" "$OUTPUT"
-    plutil -insert "dependencies.$INDEX.licenseText" -string "$TEXT" "$OUTPUT"
-
-    INDEX=$((INDEX + 1))
-    COUNT=$((COUNT + 1))
+    append_attribution "$name" "$TEXT"
 done < "$SORTED_TSV"
 
 rm -f "$SORTED_TSV"
 
-echo "Generated $OUTPUT with $COUNT entries"
+echo "Generated $OUTPUT with $INDEX entries"
