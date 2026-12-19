@@ -21,7 +21,8 @@ append_attribution() {
 
 append_attribution "LRCLIB" $'Lyrics provided by LRCLIB.\nhttps://lrclib.net/'
 append_attribution "MusicBrainz" $'Music metadata provided by MusicBrainz contributors.\nhttps://musicbrainz.org/'
-append_attribution "Shazam / iTunes" $'Music recognition by Shazam. Music metadata and artwork provided by iTunes. Both services are provided by Apple.\nhttps://www.shazam.com/\nhttps://itunes.apple.com/'
+append_attribution "Shazam" $'Music recognition provided by Shazam (Apple).\nhttps://www.shazam.com/'
+append_attribution "iTunes" $'Music metadata and artwork provided by iTunes (Apple).\nhttps://itunes.apple.com/'
 
 if [ ! -f "$RESOLVED" ]; then
     echo "warning: Package.resolved not found at $RESOLVED"
