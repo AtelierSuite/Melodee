@@ -7,7 +7,7 @@ import UIKit
 typealias ExtendedVideoPlatformView = ExtendedVideoView
 #else
 import AppKit
-typealias ExtendedVideoPlatformView = NSView
+typealias ExtendedVideoPlatformView = ExtendedVideoView
 #endif
 
 /// Plays video files through VLCKit, which decodes formats AVPlayer
@@ -464,6 +464,12 @@ final class ExtendedVideoView: UIView, @preconcurrency VLCPictureInPictureDrawab
     /// Controls the Picture in Picture window of the current video, once VLC has set it up.
     var pictureInPictureWindowController: (any VLCPictureInPictureWindowControlling)?
 
+    // VLC sizes its view before adding it, so it's the wrong size if this view was resized in between
+    override func didAddSubview(_ subview: UIView) {
+        super.didAddSubview(subview)
+        subview.frame = bounds
+    }
+
     func mediaController() -> any VLCPictureInPictureMediaControlling {
         pictureInPictureMediaController ?? ExtendedVideoPictureInPictureMediaController(player: nil)
     }
@@ -526,6 +532,15 @@ final class ExtendedVideoPictureInPictureMediaController: NSObject, VLCPictureIn
 
     func isMediaPlaying() -> Bool {
         player?.isPlaying ?? false
+    }
+}
+#else
+final class ExtendedVideoView: NSView {
+
+    // VLC sizes its view before adding it, so it's the wrong size if this view was resized in between
+    override func didAddSubview(_ subview: NSView) {
+        super.didAddSubview(subview)
+        subview.frame = bounds
     }
 }
 #endif
