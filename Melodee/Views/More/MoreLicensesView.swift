@@ -47,7 +47,9 @@ private struct Dependency: Identifiable, Decodable {
               let wrapper = try? PropertyListDecoder().decode(Wrapper.self, from: data) else {
             return []
         }
-        return wrapper.dependencies
+        return wrapper.dependencies.sorted {
+            $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending
+        }
     }
 
     private struct Wrapper: Decodable {

@@ -32,7 +32,10 @@ enum AboutCredits {
             .font: NSFont.systemFont(ofSize: NSFont.smallSystemFontSize - 1),
             .foregroundColor: NSColor.secondaryLabelColor
         ]
-        for (index, dependency) in wrapper.dependencies.enumerated() {
+        let dependencies = wrapper.dependencies.sorted {
+            $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending
+        }
+        for (index, dependency) in dependencies.enumerated() {
             let separator = index == 0 ? "" : "\n\n"
             credits.append(NSAttributedString(string: separator + dependency.name + "\n", attributes: headingAttributes))
             credits.append(NSAttributedString(string: dependency.licenseText, attributes: bodyAttributes))
