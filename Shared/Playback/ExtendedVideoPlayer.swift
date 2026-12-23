@@ -311,6 +311,7 @@ final class ExtendedVideoPlayer: NSObject {
     /// Hands the parsed file to the player and starts it, unless it was paused while parsing.
     private func start(_ media: VLCMedia, decodesInSoftware: Bool) {
         guard let player, media === pendingMedia else { return }
+        debugPrint("VLCKit decoding in \(decodesInSoftware ? "software" : "hardware").")
         pendingMedia = nil
         if decodesInSoftware {
             // VLC's deinterlacer can't process frames the hardware decoder keeps on the GPU,
@@ -328,14 +329,18 @@ final class ExtendedVideoPlayer: NSObject {
 
     /// Whether to decode in software so interlaced video can be deinterlaced. VP9 and AV1 can't be
     /// interlaced and interlaced HEVC is very rare, so those keep hardware decoding, which matters
-    /// for the high resolution video they're mostly used for. Everything else (H.264, MPEG-2, VC-1,
-    /// DV and so on) is regularly interlaced.
+    /// for the high resolution video they're mostly used for. Everything else (MPEG-2, VC-1, DV and so on)
+    /// is regularly interlaced, as is H.264 unless `InterlacingDetector` rules it out.
     private static func decodesInSoftware(_ media: VLCMedia) -> Bool {
         let hardwareCodecs: Set<UInt32> = [fourCC("hevc"), fourCC("VP90"), fourCC("av01")]
         guard let videoTrack = media.tracksInformation.first(where: { $0.type == .video }) else {
             return true
         }
         return !hardwareCodecs.contains(videoTrack.codec)
+    }
+
+    private static func isH264(_ media: VLCMedia) -> Bool {
+        media.tracksInformation.first { $0.type == .video }?.codec == fourCC("h264")
     }
 
     /// VLC's codec identifiers, which store the first character in the lowest byte.
@@ -360,9 +365,14 @@ extension ExtendedVideoPlayer: VLCMediaParserDelegate {
         DispatchQueue.main.async {
             guard let self = playerRef else { return }
             // If parsing failed VLC can still try to play the file, so decode in software to be safe
-            let decodesInSoftware = status != .done || Self.decodesInSoftware(parsedMedia)
-            debugPrint("VLCKit parsed media (status \(status.rawValue)), decoding in \(decodesInSoftware ? "software" : "hardware").")
-            self.start(parsedMedia, decodesInSoftware: decodesInSoftware)
+            guard status == .done, let url = parsedMedia.url, Self.isH264(parsedMedia) else {
+                self.start(parsedMedia, decodesInSoftware: status != .done || Self.decodesInSoftware(parsedMedia))
+                return
+            }
+            Task { @MainActor in
+                let isProgressive = await InterlacingDetector.isProgressiveH264(at: url)
+                playerRef?.start(parsedMedia, decodesInSoftware: !isProgressive)
+            }
         }
     }
 }
