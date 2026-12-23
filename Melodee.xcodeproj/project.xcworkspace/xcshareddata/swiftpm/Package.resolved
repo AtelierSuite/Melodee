@@ -1,5 +1,5 @@
 {
-  "originHash" : "3c6913c845e08628596815879e1a61ad5d9f47c2dddf69daaec27bba09732ad0",
+  "originHash" : "e7fa37d08a5efe1a02e671fad76357d4d5c1e233f6f8034de7de896429ad1a9e",
   "pins" : [
     {
       "identity" : "avfaudioextensions",
@@ -204,8 +204,8 @@
       "kind" : "remoteSourceControl",
       "location" : "https://code.videolan.org/videolan/VLCKit.git",
       "state" : {
-        "revision" : "8f5ce02f09a7da5d061a24ddac3cb432f2a9b332",
-        "version" : "4.0.0-a25"
+        "revision" : "56354b86dcb3a2d0900f9d70fb9a5f725211260d",
+        "version" : "4.0.0-b1"
       }
     },
     {

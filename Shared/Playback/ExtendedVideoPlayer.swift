@@ -62,7 +62,8 @@ final class ExtendedVideoPlayer: NSObject {
 
     /// Reads each file's codecs before playback, to choose between hardware and software decoding.
     private lazy var parser: VLCMediaParser = {
-        let parser = VLCMediaParser(library: Self.library, timeout: 3000)
+        // VLCKit documents milliseconds but passes on microseconds, so use VLC's default
+        let parser = VLCMediaParser(library: Self.library, timeout: -1)
         parser.delegate = self
         return parser
     }()
