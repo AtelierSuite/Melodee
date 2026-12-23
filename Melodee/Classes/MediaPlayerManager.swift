@@ -544,7 +544,7 @@ class MediaPlayerManager: NSObject, AudioPlayer.Delegate {
         let startTime = startTime.flatMap { $0 > 0 ? $0 : nil }
         if file.type == .video {
             audioPlayer.stop()
-            videoAspectRatio = nil
+            // The previous video's shape is kept until this one's is known, as VLCKit can misplace a video resized while loading
             extendedVideoPlayer.play(url: url, from: startTime)
             let controller = subtitleController
             nonisolated(unsafe) let extended = extendedVideoPlayer

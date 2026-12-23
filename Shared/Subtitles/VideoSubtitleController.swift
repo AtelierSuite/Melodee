@@ -11,7 +11,7 @@ final class VideoSubtitleController {
     private(set) var availableTracks: [VideoSubtitleTrack] = []
     /// The selected track ID, or `nil` when subtitles/lyrics are off.
     private(set) var selectedTrackID: String?
-    /// The timed-text document currently rendered by Melodee's overlay (sidecars and synced embedded lyrics).
+    /// The timed-text document rendered by Melodee's overlay until VLCKit has loaded it and draws it instead.
     private(set) var activeDocument: TimedTextDocument?
     /// The active subtitle or lyric text at the current playback time.
     private(set) var activeText: String?
@@ -42,6 +42,15 @@ final class VideoSubtitleController {
     @ObservationIgnored private var hasAppliedInitialSelection = false
     @ObservationIgnored private var lastKnownTime: TimeInterval = 0
     @ObservationIgnored private var loadTask: Task<Void, Never>?
+    /// The subtitle file VLCKit is drawing the selected sidecar or lyrics from.
+    @ObservationIgnored private var renderedFileURL: URL?
+
+    private static let renderedFilesURL = URL.temporaryDirectory
+        .appending(path: "RenderedSubtitles", directoryHint: .isDirectory)
+
+    init() {
+        try? FileManager.default.removeItem(at: Self.renderedFilesURL)
+    }
 
     // MARK: - Loading
 
@@ -68,7 +77,11 @@ final class VideoSubtitleController {
 
     /// Called when VLCKit discovers, updates, or removes embedded text tracks during playback.
     func updateExtendedTextTracks(_ tracks: [ExtendedVideoPlayer.TextTrack]) {
-        guard extendedVideoPlayer != nil else { return }
+        guard let extendedVideoPlayer else { return }
+        if activeDocument != nil, extendedVideoPlayer.isShowingTextFile {
+            activeDocument = nil
+            activeText = nil
+        }
         guard tracks != vlcTracks else { return }
         vlcTracks = tracks
         // Re-evaluate initial selection once embedded tracks arrive if the user hasn't picked a track yet.
@@ -106,6 +119,7 @@ final class VideoSubtitleController {
         loadTask = nil
         videoURL = nil
         extendedVideoPlayer = nil
+        removeRenderedFile()
         vlcTracks = []
         sidecarTracks = []
         embeddedLyricsTrack = nil
@@ -161,6 +175,7 @@ final class VideoSubtitleController {
         loadTask = nil
         videoURL = url
         extendedVideoPlayer = nil
+        removeRenderedFile()
         vlcTracks = []
         sidecarTracks = []
         embeddedLyricsTrack = nil
@@ -242,7 +257,7 @@ final class VideoSubtitleController {
             SubtitlePreferences.saveSelection(track, for: videoURL.path(percentEncoded: false))
         }
 
-        // Timed text from files and tags, which Melodee shows itself
+        // Timed text from files and tags
         var document: TimedTextDocument?
         unsyncedLyrics = nil
         switch track?.source {
@@ -258,8 +273,11 @@ final class VideoSubtitleController {
             break
         }
 
+        removeRenderedFile()
         if let extendedVideoPlayer {
-            if case .vlcTextTrack(let vlcTrackID) = track?.source {
+            if let document, let fileURL = writeRenderedFile(document) {
+                extendedVideoPlayer.showTextFile(fileURL)
+            } else if case .vlcTextTrack(let vlcTrackID) = track?.source {
                 extendedVideoPlayer.selectTextTrack(id: vlcTrackID)
             } else {
                 extendedVideoPlayer.selectTextTrack(id: nil)
@@ -269,6 +287,27 @@ final class VideoSubtitleController {
         activeDocument = document
         activeText = document?.activeText(at: lastKnownTime)
         onChange?()
+    }
+
+    /// Writes timed text in a format VLCKit reads, whatever format it came from.
+    private func writeRenderedFile(_ document: TimedTextDocument) -> URL? {
+        guard document.hasTimedCues else { return nil }
+        let url = Self.renderedFilesURL.appending(path: "\(UUID().uuidString).srt")
+        do {
+            try FileManager.default.createDirectory(at: Self.renderedFilesURL, withIntermediateDirectories: true)
+            try TimedTextCodec.serialize(document, as: .srt).write(to: url, atomically: true, encoding: .utf8)
+        } catch {
+            debugPrint("Failed to write subtitles for VLCKit: \(error.localizedDescription)")
+            return nil
+        }
+        renderedFileURL = url
+        return url
+    }
+
+    private func removeRenderedFile() {
+        guard let renderedFileURL else { return }
+        try? FileManager.default.removeItem(at: renderedFileURL)
+        self.renderedFileURL = nil
     }
 
     private static func displayName(forVLCTrack track: ExtendedVideoPlayer.TextTrack) -> String {

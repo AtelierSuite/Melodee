@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 import VLCKit
 
@@ -6,7 +7,7 @@ import UIKit
 typealias ExtendedVideoPlatformView = ExtendedVideoView
 #else
 import AppKit
-typealias ExtendedVideoPlatformView = NSView
+typealias ExtendedVideoPlatformView = ExtendedVideoView
 #endif
 
 /// Plays video files through VLCKit, which decodes formats AVPlayer
@@ -62,7 +63,8 @@ final class ExtendedVideoPlayer: NSObject {
 
     /// Reads each file's codecs before playback, to choose between hardware and software decoding.
     private lazy var parser: VLCMediaParser = {
-        let parser = VLCMediaParser(library: Self.library, timeout: 3000)
+        // VLCKit documents milliseconds but passes on microseconds, so use VLC's default
+        let parser = VLCMediaParser(library: Self.library, timeout: -1)
         parser.delegate = self
         return parser
     }()
@@ -80,6 +82,15 @@ final class ExtendedVideoPlayer: NSObject {
     private var hasStartedPlaying = false
     private var isStopRequested = false
     private var hasEnded = false
+
+    /// The text VLC should be drawing over the video.
+    private enum TextSelection: Equatable {
+        case none
+        case track(id: String)
+        case file(URL)
+    }
+    private var textSelection: TextSelection = .none
+    private var addedTextFiles: Set<URL> = []
 
     var hasMedia: Bool { player != nil }
 
@@ -133,6 +144,7 @@ final class ExtendedVideoPlayer: NSObject {
         hasStartedPlaying = false
         isStopRequested = false
         hasEnded = false
+        addedTextFiles = []
         hasFinished = false
         knownLength = nil
         playsWhenReady = true
@@ -146,7 +158,9 @@ final class ExtendedVideoPlayer: NSObject {
     func resume() {
         guard let player else { return }
         if hasFinished, let url = player.media?.url {
+            let selection = textSelection
             play(url: url, from: nil)
+            textSelection = selection
             return
         }
         playsWhenReady = true
@@ -205,10 +219,10 @@ final class ExtendedVideoPlayer: NSObject {
         tearDownPlayer()
     }
 
-    /// Embedded subtitle tracks currently reported by VLC for the playing video.
+    /// Embedded subtitle tracks currently reported by VLC for the playing video, without those from separate files.
     var textTracks: [TextTrack] {
         guard let player else { return [] }
-        return player.textTracks.map { track in
+        return player.textTracks.filter { !Self.isFromAddedFile($0.trackId) }.map { track in
             let title = track.trackName.trimmingCharacters(in: .whitespacesAndNewlines)
             let desc = track.trackDescription?.trimmingCharacters(in: .whitespacesAndNewlines)
             let name = !title.isEmpty ? title : (desc?.isEmpty == false ? desc! : track.trackId)
@@ -218,16 +232,57 @@ final class ExtendedVideoPlayer: NSObject {
 
     /// Selects one of VLC's embedded subtitle tracks by ID, or disables all embedded subtitles when `nil`.
     func selectTextTrack(id: String?) {
+        textSelection = id.map { .track(id: $0) } ?? .none
+        applyTextSelection()
+    }
+
+    /// Draws the subtitles in a file into the video, so they also show in Picture in Picture.
+    /// The file must stay in place until another one is shown or playback stops.
+    func showTextFile(_ url: URL) {
+        textSelection = .file(url)
+        applyTextSelection()
+    }
+
+    /// Whether VLC has loaded and is drawing the file passed to `showTextFile`.
+    var isShowingTextFile: Bool {
+        guard case .file(let url) = textSelection, let player else { return false }
+        return player.textTracks.contains { $0.isSelected && Self.isTrack($0.trackId, from: url) }
+    }
+
+    /// Brings VLC in line with `textSelection`. Files load in the background, so this runs again as tracks appear.
+    private func applyTextSelection() {
         guard let player else { return }
-        guard let id else {
-            player.deselectAllTextTracks()
-            return
+        let wanted: VLCMediaPlayer.Track?
+        switch textSelection {
+        case .none:
+            wanted = nil
+        case .track(let id):
+            wanted = player.textTracks.first { $0.trackId == id }
+        case .file(let url):
+            if hasStartedPlaying, addedTextFiles.insert(url).inserted {
+                player.addPlaybackSlave(url, type: .subtitle, enforce: true)
+            }
+            wanted = player.textTracks.first { Self.isTrack($0.trackId, from: url) }
         }
-        if let track = player.textTracks.first(where: { $0.trackId == id }) {
-            player.selectTextTracks([track])
-        } else {
+        if let wanted {
+            if !wanted.isSelected {
+                player.selectTextTracks([wanted])
+            }
+        } else if player.textTracks.contains(where: \.isSelected) {
             player.deselectAllTextTracks()
         }
+    }
+
+    // VLC names tracks from separate files "<MD5 of the file's URL>/spu/0", and the video's own "spu/0"
+
+    private static func isFromAddedFile(_ trackID: String) -> Bool {
+        let prefix = trackID.prefix { $0 != "/" }
+        return prefix.count == 32 && prefix.allSatisfy(\.isHexDigit)
+    }
+
+    private static func isTrack(_ trackID: String, from url: URL) -> Bool {
+        let digest = Insecure.MD5.hash(data: Data(url.absoluteString.utf8))
+        return trackID.lowercased().hasPrefix(digest.map { String(format: "%02x", $0) }.joined() + "/")
     }
 
     private func tearDownPlayer() {
@@ -250,11 +305,13 @@ final class ExtendedVideoPlayer: NSObject {
         player.stop()
         player.drawable = nil
         self.player = nil
+        textSelection = .none
     }
 
     /// Hands the parsed file to the player and starts it, unless it was paused while parsing.
     private func start(_ media: VLCMedia, decodesInSoftware: Bool) {
         guard let player, media === pendingMedia else { return }
+        debugPrint("VLCKit decoding in \(decodesInSoftware ? "software" : "hardware").")
         pendingMedia = nil
         if decodesInSoftware {
             // VLC's deinterlacer can't process frames the hardware decoder keeps on the GPU,
@@ -272,14 +329,18 @@ final class ExtendedVideoPlayer: NSObject {
 
     /// Whether to decode in software so interlaced video can be deinterlaced. VP9 and AV1 can't be
     /// interlaced and interlaced HEVC is very rare, so those keep hardware decoding, which matters
-    /// for the high resolution video they're mostly used for. Everything else (H.264, MPEG-2, VC-1,
-    /// DV and so on) is regularly interlaced.
+    /// for the high resolution video they're mostly used for. Everything else (MPEG-2, VC-1, DV and so on)
+    /// is regularly interlaced, as is H.264 unless `InterlacingDetector` rules it out.
     private static func decodesInSoftware(_ media: VLCMedia) -> Bool {
         let hardwareCodecs: Set<UInt32> = [fourCC("hevc"), fourCC("VP90"), fourCC("av01")]
         guard let videoTrack = media.tracksInformation.first(where: { $0.type == .video }) else {
             return true
         }
         return !hardwareCodecs.contains(videoTrack.codec)
+    }
+
+    private static func isH264(_ media: VLCMedia) -> Bool {
+        media.tracksInformation.first { $0.type == .video }?.codec == fourCC("h264")
     }
 
     /// VLC's codec identifiers, which store the first character in the lowest byte.
@@ -304,9 +365,14 @@ extension ExtendedVideoPlayer: VLCMediaParserDelegate {
         DispatchQueue.main.async {
             guard let self = playerRef else { return }
             // If parsing failed VLC can still try to play the file, so decode in software to be safe
-            let decodesInSoftware = status != .done || Self.decodesInSoftware(parsedMedia)
-            debugPrint("VLCKit parsed media (status \(status.rawValue)), decoding in \(decodesInSoftware ? "software" : "hardware").")
-            self.start(parsedMedia, decodesInSoftware: decodesInSoftware)
+            guard status == .done, let url = parsedMedia.url, Self.isH264(parsedMedia) else {
+                self.start(parsedMedia, decodesInSoftware: status != .done || Self.decodesInSoftware(parsedMedia))
+                return
+            }
+            Task { @MainActor in
+                let isProgressive = await InterlacingDetector.isProgressiveH264(at: url)
+                playerRef?.start(parsedMedia, decodesInSoftware: !isProgressive)
+            }
         }
     }
 }
@@ -327,6 +393,7 @@ extension ExtendedVideoPlayer: VLCMediaPlayerDelegate {
                 self.invalidatePictureInPicturePlaybackState()
                 self.onPausedChanged?(false)
                 self.reportVideoSizeIfNeeded(for: player)
+                self.applyTextSelection()
                 self.onTextTracksChanged?(self.textTracks)
             case .paused:
                 self.invalidatePictureInPicturePlaybackState()
@@ -372,11 +439,16 @@ extension ExtendedVideoPlayer: VLCMediaPlayerDelegate {
         notifyTextTracksIfNeeded(trackType)
     }
 
+    func mediaPlayerTrackSelected(_ trackType: VLCMedia.TrackType, selectedId: String, unselectedId: String) {
+        notifyTextTracksIfNeeded(trackType)
+    }
+
     private func notifyTextTracksIfNeeded(_ trackType: VLCMedia.TrackType) {
         guard trackType == .text else { return }
         nonisolated(unsafe) weak let playerRef = self
         DispatchQueue.main.async {
             guard let self = playerRef, self.player != nil, !self.isStopRequested else { return }
+            self.applyTextSelection()
             self.onTextTracksChanged?(self.textTracks)
         }
     }
@@ -391,6 +463,12 @@ final class ExtendedVideoView: UIView, @preconcurrency VLCPictureInPictureDrawab
     var pictureInPictureMediaController: ExtendedVideoPictureInPictureMediaController?
     /// Controls the Picture in Picture window of the current video, once VLC has set it up.
     var pictureInPictureWindowController: (any VLCPictureInPictureWindowControlling)?
+
+    // VLC sizes its view before adding it, so it's the wrong size if this view was resized in between
+    override func didAddSubview(_ subview: UIView) {
+        super.didAddSubview(subview)
+        subview.frame = bounds
+    }
 
     func mediaController() -> any VLCPictureInPictureMediaControlling {
         pictureInPictureMediaController ?? ExtendedVideoPictureInPictureMediaController(player: nil)
@@ -454,6 +532,15 @@ final class ExtendedVideoPictureInPictureMediaController: NSObject, VLCPictureIn
 
     func isMediaPlaying() -> Bool {
         player?.isPlaying ?? false
+    }
+}
+#else
+final class ExtendedVideoView: NSView {
+
+    // VLC sizes its view before adding it, so it's the wrong size if this view was resized in between
+    override func didAddSubview(_ subview: NSView) {
+        super.didAddSubview(subview)
+        subview.frame = bounds
     }
 }
 #endif
