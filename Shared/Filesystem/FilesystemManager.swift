@@ -180,16 +180,15 @@ class FilesystemManager {
         "mp4", "m4v", "mov", "3gp", "3g2"
     ]
 
-    /// Additional video file extensions recognized when the Extended (VLCKit) video engine is selected.
+    /// Additional video file extensions that only VLCKit decodes.
     static let extendedVideoExtensions: Set<String> = [
         "mkv", "webm", "avi", "divx", "wmv", "asf", "flv", "ogv",
         "ts", "m2ts", "mts", "mpg", "mpeg", "m2v", "vob", "dv", "rm", "rmvb"
     ]
 
-    /// Whether files with this extension are shown and played as video with the selected video engine.
+    /// Whether files with this extension are shown and played as video.
     static func isVideoExtension(_ fileExtension: String) -> Bool {
-        videoExtensions.contains(fileExtension) ||
-            (VideoEngine.current == .extended && extendedVideoExtensions.contains(fileExtension))
+        videoExtensions.contains(fileExtension) || extendedVideoExtensions.contains(fileExtension)
     }
 
     func createDirectory(at directoryPath: String) {

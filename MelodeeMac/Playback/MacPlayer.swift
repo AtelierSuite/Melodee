@@ -23,7 +23,7 @@ final class MacPlayer: NSObject {
     /// Measures the audio player's output for the visualizer while it is on screen.
     let spectrumAnalyzer = SpectrumAnalyzer()
     let levelVolume = LevelVolume()
-    /// The engine playing the loaded video, chosen from the setting when the video started.
+    /// The engine playing the loaded video.
     private(set) var activeVideoEngine: VideoEngine?
     /// The natural size of the playing video, once the video engine knows it.
     var videoSize: CGSize?
