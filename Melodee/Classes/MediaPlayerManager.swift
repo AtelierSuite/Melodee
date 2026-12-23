@@ -15,11 +15,6 @@ class MediaPlayerManager: NSObject, AudioPlayer.Delegate {
     @ObservationIgnored let audioPlayer: AudioPlayer
     /// Measures the audio player's output for the Now Playing visualizer while it is on screen.
     @ObservationIgnored let spectrumAnalyzer = SpectrumAnalyzer()
-    @ObservationIgnored let videoPlayer: AVPlayer
-    /// Draws the standard engine's video. It is reused by the Now Playing sheet so that
-    /// Picture in Picture keeps running when the sheet is dismissed.
-    @ObservationIgnored let videoPlayerView: VideoPlayerView
-    @ObservationIgnored private let videoPictureInPictureController: AVPictureInPictureController?
     @ObservationIgnored let extendedVideoPlayer = ExtendedVideoPlayer()
     @ObservationIgnored let audioLyrics = MainActor.assumeIsolated { AudioLyrics() }
     @ObservationIgnored let visualizerPictureInPicture: VisualizerPictureInPicture
@@ -73,8 +68,6 @@ class MediaPlayerManager: NSObject, AudioPlayer.Delegate {
     /// Whether the video is shown full screen. The video view can only be in one place at a time, so every
     /// inline video surface, in the Now Playing sheet or column, lets go of it while this is set.
     var isVideoFullScreen: Bool = false
-    /// The engine playing the loaded video, chosen from the setting when the video was loaded.
-    var activeVideoEngine: VideoEngine?
     /// Set when the user picks a file that was previously stopped partway through, to ask where to start.
     var resumePrompt: ResumePlaybackPrompt?
     /// What the previous and next buttons do.
@@ -142,9 +135,6 @@ class MediaPlayerManager: NSObject, AudioPlayer.Delegate {
     @ObservationIgnored private var cachedArtist: String?
     @ObservationIgnored private var cachedAlbum: String?
     @ObservationIgnored private var cachedAlbumArt: UIImage?
-    @ObservationIgnored private var videoItemStatusObservation: NSKeyValueObservation?
-    @ObservationIgnored private var videoTimeControlObservation: NSKeyValueObservation?
-    @ObservationIgnored private var videoPresentationSizeObservation: NSKeyValueObservation?
     @ObservationIgnored var spokenWordDetectionTask: Task<Void, Never>?
 
     // Restored position that is applied once the engine loads the current file
@@ -166,7 +156,7 @@ class MediaPlayerManager: NSObject, AudioPlayer.Delegate {
     private enum ScrubMode {
         /// The audio is played sped up, or reversed, by the scrub audio player while the main player is paused.
         case audio
-        /// The video engine itself plays faster, or backwards.
+        /// The video player itself plays faster.
         case videoRate
         /// The position moves in steps, for files that can't be played sped up or backwards.
         case stepped
@@ -186,21 +176,6 @@ class MediaPlayerManager: NSObject, AudioPlayer.Delegate {
         // Start out mixable, and take over the audio session only when playback starts.
         Self.configureAudioSessionForLaunch()
         self.audioPlayer = AudioPlayer()
-        let videoPlayer = AVPlayer()
-        self.videoPlayer = videoPlayer
-        let videoPlayerView = MainActor.assumeIsolated {
-            VideoPlayerView(player: videoPlayer)
-        }
-        self.videoPlayerView = videoPlayerView
-        // Move the playing video into Picture in Picture when the app is backgrounded
-        nonisolated(unsafe) var pictureInPictureController: AVPictureInPictureController?
-        MainActor.assumeIsolated {
-            if AVPictureInPictureController.isPictureInPictureSupported() {
-                pictureInPictureController = AVPictureInPictureController(playerLayer: videoPlayerView.playerLayer)
-                pictureInPictureController?.canStartPictureInPictureAutomaticallyFromInline = true
-            }
-        }
-        videoPictureInPictureController = pictureInPictureController
         visualizerPictureInPicture = MainActor.assumeIsolated { VisualizerPictureInPicture() }
         super.init()
         nonisolated(unsafe) let managerRef = self
@@ -215,27 +190,6 @@ class MediaPlayerManager: NSObject, AudioPlayer.Delegate {
         MainActor.assumeIsolated {
             managerRef.playbackActivity.onAction = { [weak managerRef] action in
                 managerRef?.performPlaybackActivityAction(action)
-            }
-        }
-        // By default AVPlayer pauses a video when the app is backgrounded or the screen is
-        // locked unless Picture in Picture is active, so keep its audio playing instead
-        videoPlayer.audiovisualBackgroundPlaybackPolicy = .continuesIfPossible
-        // Advance the queue when a video finishes playing
-        notificationCenter.addObserver(self,
-                                       selector: #selector(videoPlayerItemDidPlayToEnd(_:)),
-                                       name: .AVPlayerItemDidPlayToEndTime,
-                                       object: nil)
-        // Keep isPaused in sync when the video is paused/resumed from the
-        // Picture in Picture window or the system's Now Playing controls
-        videoTimeControlObservation = videoPlayer.observe(\.timeControlStatus) { [weak self] player, _ in
-            guard let self else { return }
-            nonisolated(unsafe) let managerRef = self
-            let isNowPaused = player.timeControlStatus == .paused
-            Task { @MainActor in
-                guard managerRef.isCurrentlyPlayingVideo(), managerRef.activeVideoEngine == .standard,
-                      !managerRef.isScrubbing else { return }
-                managerRef.isPaused = isNowPaused
-                managerRef.setNowPlaying()
             }
         }
         setUpExtendedVideoPlayer()
@@ -275,31 +229,24 @@ class MediaPlayerManager: NSObject, AudioPlayer.Delegate {
             MainActor.assumeIsolated { managerRef.handleRenderingComplete() }
         }
         extendedVideoPlayer.onFailed = { [weak self] in
-            guard let self, self.isPlayingExtendedVideo() else { return }
+            guard let self, self.isCurrentlyPlayingVideo() else { return }
             debugPrint("VLCKit failed to play video.")
             self.handlePlaybackFailure()
         }
         extendedVideoPlayer.onPausedChanged = { [weak self] isNowPaused in
-            guard let self, self.isPlayingExtendedVideo(), !self.isScrubbing else { return }
+            guard let self, self.isCurrentlyPlayingVideo(), !self.isScrubbing else { return }
             self.isPaused = isNowPaused
             self.setNowPlaying()
         }
         extendedVideoPlayer.onVideoSizeChanged = { [weak self] size in
-            guard let self, self.isPlayingExtendedVideo() else { return }
+            guard let self, self.isCurrentlyPlayingVideo() else { return }
             self.videoAspectRatio = size.width / size.height
         }
         extendedVideoPlayer.onTextTracksChanged = { [weak self] tracks in
-            guard let self, self.isPlayingExtendedVideo() else { return }
+            guard let self, self.isCurrentlyPlayingVideo() else { return }
             let controller = self.subtitleController
             MainActor.assumeIsolated {
                 controller.updateExtendedTextTracks(tracks)
-            }
-        }
-        let controller = subtitleController
-        nonisolated(unsafe) weak var weakManager = self
-        MainActor.assumeIsolated {
-            controller.replacePlayerAsset = { asset in
-                weakManager?.replaceStandardVideoAsset(with: asset)
             }
         }
     }
@@ -437,36 +384,23 @@ class MediaPlayerManager: NSObject, AudioPlayer.Delegate {
         AVPictureInPictureController.isPictureInPictureSupported()
     }
 
-    /// Moves the playing video into Picture in Picture, from whichever video engine is playing it.
+    /// Moves the playing video into Picture in Picture, if VLCKit has it ready.
     @MainActor
     func startVideoPictureInPicture() {
         guard isCurrentlyPlayingVideo() else { return }
-        switch activeVideoEngine {
-        case .extended:
-            extendedVideoPlayer.videoView.pictureInPictureWindowController?.startPictureInPicture()
-        default:
-            videoPictureInPictureController?.startPictureInPicture()
-        }
-    }
-
-    /// Whether the current file is a video loaded in VLCKit.
-    private func isPlayingExtendedVideo() -> Bool {
-        return isCurrentlyPlayingVideo() && activeVideoEngine == .extended
+        extendedVideoPlayer.videoView.pictureInPictureWindowController?.startPictureInPicture()
     }
 
     func isEnginePlaying() -> Bool {
-        return audioPlayer.isPlaying || videoPlayer.timeControlStatus != .paused || extendedVideoPlayer.isPlaying
+        return audioPlayer.isPlaying || extendedVideoPlayer.isPlaying
     }
 
     func supportsSeeking() -> Bool {
         if pendingResumeTime != nil {
             return true
         }
-        if isPlayingExtendedVideo() {
-            return extendedVideoPlayer.isSeekable
-        }
         if isCurrentlyPlayingVideo() {
-            return videoPlayer.currentItem != nil
+            return extendedVideoPlayer.isSeekable
         }
         return audioPlayer.supportsSeeking
     }
@@ -480,14 +414,8 @@ class MediaPlayerManager: NSObject, AudioPlayer.Delegate {
             guard let pendingTotalTime, pendingTotalTime > 0 else { return nil }
             return (min(pendingResumeTime, pendingTotalTime), pendingTotalTime)
         }
-        if isPlayingExtendedVideo() {
-            return extendedVideoPlayer.playbackTime
-        }
         if isCurrentlyPlayingVideo() {
-            guard let item = videoPlayer.currentItem else { return nil }
-            let totalTime = item.duration.seconds
-            guard totalTime.isFinite, totalTime > 0 else { return nil }
-            return (item.currentTime().seconds, totalTime)
+            return extendedVideoPlayer.playbackTime
         }
         guard let time = audioPlayer.time else { return nil }
         return (time.currentTime, time.totalTime)
@@ -561,7 +489,6 @@ class MediaPlayerManager: NSObject, AudioPlayer.Delegate {
         let startTime = startTime(for: file, at: position)
         // Stop any playback that is in progress
         audioPlayer.stop()
-        videoPlayer.pause()
         extendedVideoPlayer.pause()
         clearPendingResume()
         // Queue and/or play new file
@@ -606,9 +533,7 @@ class MediaPlayerManager: NSObject, AudioPlayer.Delegate {
             isPlaybackActive = true
             isPaused = true
             // Keep the selected item cued for retry, without resuming the outgoing video.
-            unloadStandardVideo()
-            extendedVideoPlayer.stop()
-            activeVideoEngine = nil
+            unloadVideo()
             pendingResumeTime = startTime ?? 0
             loadPendingTotalTime(for: file)
             setNowPlaying()
@@ -617,10 +542,9 @@ class MediaPlayerManager: NSObject, AudioPlayer.Delegate {
         prepareLevelVolume(for: file)
         let url = URL(fileURLWithPath: file.path)
         let startTime = startTime.flatMap { $0 > 0 ? $0 : nil }
-        if file.type == .video, VideoEngine.current == .extended {
+        if file.type == .video {
             audioPlayer.stop()
-            unloadStandardVideo()
-            activeVideoEngine = .extended
+            videoAspectRatio = nil
             extendedVideoPlayer.play(url: url, from: startTime)
             let controller = subtitleController
             nonisolated(unsafe) let extended = extendedVideoPlayer
@@ -635,40 +559,12 @@ class MediaPlayerManager: NSObject, AudioPlayer.Delegate {
             setNowPlaying()
             return
         }
-        extendedVideoPlayer.stop()
-        if file.type == .video {
-            audioPlayer.stop()
-            activeVideoEngine = .standard
-            let item = AVPlayerItem(url: url)
-            videoAspectRatio = nil
-            observeStandardVideoItem(item)
-            videoPlayer.replaceCurrentItem(with: item)
-            let controller = subtitleController
-            nonisolated(unsafe) let playerItem = item
-            MainActor.assumeIsolated {
-                controller.loadForAVPlayer(videoURL: url, item: playerItem)
-            }
-            startSubtitleTimer()
-            if let startTime {
-                videoPlayer.seek(to: CMTime(seconds: startTime, preferredTimescale: 600),
-                                 toleranceBefore: .zero,
-                                 toleranceAfter: .zero)
-            }
-            videoPlayer.play()
-            playTimeTrackedFile = file
-            didStartPlaying(file)
-            isPlaybackActive = true
-            isPaused = false
-            setNowPlaying()
-            return
-        }
-        unloadStandardVideo()
+        unloadVideo()
         stopSubtitleTimer()
         let controller = subtitleController
         MainActor.assumeIsolated {
             controller.clear()
         }
-        activeVideoEngine = nil
         do {
             try playAudio(at: url, from: startTime)
             playTimeTrackedFile = file
@@ -682,47 +578,8 @@ class MediaPlayerManager: NSObject, AudioPlayer.Delegate {
         }
     }
 
-    private func observeStandardVideoItem(_ item: AVPlayerItem) {
-        // Size the Now Playing video surface to the video's own aspect ratio
-        videoPresentationSizeObservation = item.observe(
-            \.presentationSize,
-             options: [.initial, .new]
-        ) { [weak self] item, _ in
-            let size = item.presentationSize
-            guard size.width > 0, size.height > 0, let self else { return }
-            nonisolated(unsafe) let managerRef = self
-            Task { @MainActor in
-                managerRef.videoAspectRatio = size.width / size.height
-            }
-        }
-        videoItemStatusObservation = item.observe(\.status) { [weak self] item, _ in
-            guard item.status == .failed, let self else { return }
-            debugPrint("AVPlayer failed to load item: \(item.error?.localizedDescription ?? "unknown error")")
-            nonisolated(unsafe) let managerRef = self
-            Task { @MainActor in
-                managerRef.handlePlaybackFailure()
-            }
-        }
-    }
-
-    /// Plays `asset` in place of the current video's item from the same position, such as to add a subtitle track.
-    @MainActor
-    private func replaceStandardVideoAsset(with asset: AVAsset) -> AVPlayerItem? {
-        guard activeVideoEngine == .standard, let currentItem = videoPlayer.currentItem else { return nil }
-        let time = currentItem.currentTime()
-        let item = AVPlayerItem(asset: asset)
-        observeStandardVideoItem(item)
-        videoPlayer.replaceCurrentItem(with: item)
-        if time.isNumeric, time.seconds > 0 {
-            videoPlayer.seek(to: time, toleranceBefore: .zero, toleranceAfter: .zero)
-        }
-        return item
-    }
-
-    private func unloadStandardVideo() {
-        videoPlayer.replaceCurrentItem(with: nil)
-        videoItemStatusObservation = nil
-        videoPresentationSizeObservation = nil
+    private func unloadVideo() {
+        extendedVideoPlayer.stop()
         videoAspectRatio = nil
     }
 
@@ -815,21 +672,9 @@ class MediaPlayerManager: NSObject, AudioPlayer.Delegate {
 
     func play() {
         shouldResumeAfterInterruption = false
-        if isPlayingExtendedVideo(), extendedVideoPlayer.hasMedia {
+        if isCurrentlyPlayingVideo(), extendedVideoPlayer.hasMedia {
             guard activateAudioSession() else { return }
             extendedVideoPlayer.resume()
-            isPlaybackActive = true
-            isPaused = false
-            setNowPlaying()
-            return
-        }
-        if isCurrentlyPlayingVideo(), let item = videoPlayer.currentItem {
-            guard activateAudioSession() else { return }
-            // Restart from the top if the video previously played to the end
-            if item.duration.isValid, !item.duration.isIndefinite, item.currentTime() >= item.duration {
-                videoPlayer.seek(to: .zero)
-            }
-            videoPlayer.play()
             isPlaybackActive = true
             isPaused = false
             setNowPlaying()
@@ -901,7 +746,6 @@ class MediaPlayerManager: NSObject, AudioPlayer.Delegate {
     func pause() {
         shouldResumeAfterInterruption = false
         pauseAudioPlayer()
-        videoPlayer.pause()
         extendedVideoPlayer.pause()
         isPaused = true
         setNowPlaying()
@@ -924,14 +768,12 @@ class MediaPlayerManager: NSObject, AudioPlayer.Delegate {
         recordPlayTime()
         playTimeTrackedFile = nil
         audioPlayer.stop()
-        unloadStandardVideo()
-        extendedVideoPlayer.stop()
+        unloadVideo()
         stopSubtitleTimer()
         let controller = subtitleController
         MainActor.assumeIsolated {
             controller.clear()
         }
-        activeVideoEngine = nil
         clearPendingResume()
         queue.removeAll()
         currentlyPlayingID = ""
@@ -984,19 +826,8 @@ class MediaPlayerManager: NSObject, AudioPlayer.Delegate {
             savePlaybackPosition(at: time)
             return
         }
-        if isPlayingExtendedVideo() {
-            extendedVideoPlayer.seek(to: time)
-            let controller = subtitleController
-            MainActor.assumeIsolated { controller.update(currentTime: time) }
-            setNowPlaying()
-            savePlaybackPosition(at: time)
-            recordPlayTime(at: time)
-            return
-        }
         if isCurrentlyPlayingVideo() {
-            videoPlayer.seek(to: CMTime(seconds: time, preferredTimescale: 600),
-                             toleranceBefore: .zero,
-                             toleranceAfter: .zero)
+            extendedVideoPlayer.seek(to: time)
             let controller = subtitleController
             MainActor.assumeIsolated { controller.update(currentTime: time) }
             setNowPlaying()
@@ -1034,7 +865,6 @@ class MediaPlayerManager: NSObject, AudioPlayer.Delegate {
         }
         // Keep the engines paused where they are, without marking playback as paused
         audioPlayer.pause()
-        videoPlayer.pause()
         extendedVideoPlayer.pause()
         if file.type != .video, !file.isEvicted() {
             do {
@@ -1058,21 +888,13 @@ class MediaPlayerManager: NSObject, AudioPlayer.Delegate {
                                               repeats: true)
     }
 
-    /// Plays the loaded video faster, or backwards, if its engine can.
+    /// Plays the loaded video faster, if it can.
     private func beginVideoRateScrubbing(_ direction: ScrubDirection) -> Bool {
-        let rate = Float(direction == .forward ? Self.scrubRate : -Self.scrubRate)
-        if isPlayingExtendedVideo() {
-            // VLCKit can't play backwards
-            guard direction == .forward, extendedVideoPlayer.hasMedia else { return false }
-            scrubMode = .videoRate
-            extendedVideoPlayer.setRate(rate)
-            extendedVideoPlayer.resume()
-            return true
-        }
-        guard let item = videoPlayer.currentItem, item.status == .readyToPlay,
-              direction == .forward ? item.canPlayFastForward : item.canPlayFastReverse else { return false }
+        // VLCKit can't play backwards
+        guard direction == .forward, isCurrentlyPlayingVideo(), extendedVideoPlayer.hasMedia else { return false }
         scrubMode = .videoRate
-        videoPlayer.rate = rate
+        extendedVideoPlayer.setRate(Float(Self.scrubRate))
+        extendedVideoPlayer.resume()
         return true
     }
 
@@ -1093,15 +915,9 @@ class MediaPlayerManager: NSObject, AudioPlayer.Delegate {
                 setNowPlaying()
             }
         case .videoRate:
-            if isPlayingExtendedVideo() {
-                extendedVideoPlayer.setRate(Float(playbackSpeed))
-                if !scrubResumesPlayback {
-                    extendedVideoPlayer.pause()
-                }
-            } else if scrubResumesPlayback {
-                videoPlayer.rate = Float(playbackSpeed)
-            } else {
-                videoPlayer.pause()
+            extendedVideoPlayer.setRate(Float(playbackSpeed))
+            if !scrubResumesPlayback {
+                extendedVideoPlayer.pause()
             }
             isPaused = !scrubResumesPlayback
             setNowPlaying()
@@ -1144,11 +960,7 @@ class MediaPlayerManager: NSObject, AudioPlayer.Delegate {
         scrubPosition = min(max(0, target), scrubTotalTime)
         // Show the frame at the new position
         guard isCurrentlyPlayingVideo(), pendingResumeTime == nil else { return }
-        if isPlayingExtendedVideo() {
-            extendedVideoPlayer.seek(to: scrubPosition)
-        } else {
-            videoPlayer.seek(to: CMTime(seconds: scrubPosition, preferredTimescale: 600))
-        }
+        extendedVideoPlayer.seek(to: scrubPosition)
     }
 
     /// Points queued files at their new locations after they have been renamed.
@@ -1384,14 +1196,12 @@ class MediaPlayerManager: NSObject, AudioPlayer.Delegate {
         recordPlayTime()
         playTimeTrackedFile = nil
         audioPlayer.stop()
-        unloadStandardVideo()
-        extendedVideoPlayer.stop()
+        unloadVideo()
         stopSubtitleTimer()
         let controller = subtitleController
         MainActor.assumeIsolated {
             controller.clear()
         }
-        activeVideoEngine = nil
         // Start from the top, since a saved position may lie past the end of the trimmed file
         pendingResumeTime = 0
         pendingTotalTime = nil
@@ -1508,17 +1318,6 @@ class MediaPlayerManager: NSObject, AudioPlayer.Delegate {
         }
     }
 
-    // MARK: - Video playback events
-
-    @objc private func videoPlayerItemDidPlayToEnd(_ notification: Notification) {
-        guard let item = notification.object as? AVPlayerItem, item === videoPlayer.currentItem else { return }
-        debugPrint("AVPlayer finished playing video.")
-        nonisolated(unsafe) let managerRef = self
-        Task { @MainActor in
-            managerRef.handleRenderingComplete()
-        }
-    }
-
     // MARK: - AudioPlayerDelegate
 
     func audioPlayer(_ audioPlayer: AudioPlayer, renderingComplete decoder: PCMDecoding) {
@@ -1587,7 +1386,6 @@ class MediaPlayerManager: NSObject, AudioPlayer.Delegate {
                     managerRef.shouldResumeAfterInterruption = true
                 }
                 managerRef.audioPlayer.pause()
-                managerRef.videoPlayer.pause()
                 managerRef.extendedVideoPlayer.pause()
                 managerRef.isPaused = true
                 managerRef.setNowPlaying()
@@ -1606,7 +1404,6 @@ class MediaPlayerManager: NSObject, AudioPlayer.Delegate {
                 } else {
                     // The player restarts itself on .shouldResume, so undo that when playback shouldn't resume
                     managerRef.pauseAudioPlayer()
-                    managerRef.videoPlayer.pause()
                     managerRef.extendedVideoPlayer.pause()
                     managerRef.isPaused = true
                     managerRef.setNowPlaying()
@@ -1635,11 +1432,9 @@ class MediaPlayerManager: NSObject, AudioPlayer.Delegate {
             if index >= queue.count - 1 {
                 debugPrint("Reached end of queue.")
                 audioPlayer.stop()
-                unloadStandardVideo()
-                extendedVideoPlayer.stop()
+                unloadVideo()
                 stopSubtitleTimer()
                 subtitleController.clear()
-                activeVideoEngine = nil
                 currentlyPlayingID = queue[0].playbackQueueID
                 pendingResumeTime = 0.0
                 pendingTotalTime = nil

@@ -25,11 +25,7 @@ extension MediaPlayerManager {
         timePitch.rate = rate
         // Leave audio untouched at normal speed
         timePitch.bypass = playbackSpeed == PlaybackSpeed.normal
-        videoPlayer.defaultRate = rate
         if !isScrubbing {
-            if videoPlayer.rate != 0 {
-                videoPlayer.rate = rate
-            }
             extendedVideoPlayer.defaultRate = rate
         }
         setNowPlaying()

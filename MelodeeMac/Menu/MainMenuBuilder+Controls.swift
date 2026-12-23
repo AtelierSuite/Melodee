@@ -41,16 +41,6 @@ extension MainMenuBuilder {
         menu.addItem(repeatItem)
         menu.addItem(skipButtonsItem())
         menu.addItem(item("LevelVolume", action: #selector(AppDelegate.toggleLevelVolume(_:))))
-        let videoEngineItem = item("VideoEngine.Title", action: nil)
-        let videoEngineMenu = NSMenu()
-        let engines: [(String, VideoEngine)] = [("VideoEngine.Default", .standard), ("VideoEngine.Extended", .extended)]
-        for (key, engine) in engines {
-            let engineItem = item(key, action: #selector(AppDelegate.setVideoEngine(_:)))
-            engineItem.representedObject = engine.rawValue
-            videoEngineMenu.addItem(engineItem)
-        }
-        videoEngineItem.submenu = videoEngineMenu
-        menu.addItem(videoEngineItem)
         menu.addItem(subtitlesMenuItem())
         menu.addItem(.separator())
         menu.addItem(item("Queue.Clear", action: #selector(AppDelegate.clearQueue(_:))))

@@ -4,28 +4,24 @@
 //
 
 import AppKit
-import AVFoundation
 import SFBAudioEngine
 
 /// Plays a queue of audio and video files and reports its state through `didChangeNotification`.
-/// Audio goes through SFBAudioEngine, and video through AVPlayer or VLCKit (the Extended video engine),
-/// which `VideoWindowController` shows.
+/// Audio goes through SFBAudioEngine, and video through VLCKit, which
+/// `VideoWindowController` shows.
 @MainActor
 final class MacPlayer: NSObject {
 
     static let didChangeNotification = Notification.Name("MacPlayerDidChange")
 
     let audioPlayer = AudioPlayer()
-    let videoPlayer = AVPlayer()
     let extendedVideoPlayer = ExtendedVideoPlayer()
     /// Discovers, selects, and times subtitle and synced-lyrics tracks for the playing video.
     let subtitleController = VideoSubtitleController()
     /// Measures the audio player's output for the visualizer while it is on screen.
     let spectrumAnalyzer = SpectrumAnalyzer()
     let levelVolume = LevelVolume()
-    /// The engine playing the loaded video, chosen from the setting when the video started.
-    private(set) var activeVideoEngine: VideoEngine?
-    /// The natural size of the playing video, once the video engine knows it.
+    /// The natural size of the playing video, once VLCKit knows it.
     var videoSize: CGSize?
     private(set) var queue: [FSFile] = []
     private(set) var currentIndex: Int?
@@ -51,9 +47,6 @@ final class MacPlayer: NSObject {
     /// Going back within this many seconds of a track starting moves to the previous track instead of restarting.
     private static let restartThreshold: TimeInterval = 3.0
 
-    var videoTimeControlObservation: NSKeyValueObservation?
-    var videoItemObservations: [NSKeyValueObservation] = []
-    var videoEndObserver: NSObjectProtocol?
     var subtitleTimer: Timer?
 
     override init() {
@@ -72,14 +65,8 @@ final class MacPlayer: NSObject {
         currentFile?.type == .video
     }
 
-    /// Whether the current file is a video loaded in VLCKit.
-    var isPlayingExtendedVideo: Bool {
-        isPlayingVideo && activeVideoEngine == .extended
-    }
-
     var isPlaying: Bool {
-        if isPlayingExtendedVideo { return extendedVideoPlayer.isPlaying }
-        return isPlayingVideo ? videoPlayer.timeControlStatus != .paused : audioPlayer.isPlaying
+        isPlayingVideo ? extendedVideoPlayer.isPlaying : audioPlayer.isPlaying
     }
 
     var canPlay: Bool {
@@ -97,22 +84,15 @@ final class MacPlayer: NSObject {
 
     var playbackTime: (currentTime: TimeInterval, totalTime: TimeInterval)? {
         guard currentFile != nil else { return nil }
-        if isPlayingExtendedVideo {
-            return extendedVideoPlayer.playbackTime
-        }
         if isPlayingVideo {
-            guard let item = videoPlayer.currentItem else { return nil }
-            let totalTime = item.duration.seconds
-            guard totalTime.isFinite, totalTime > 0 else { return nil }
-            return (min(max(item.currentTime().seconds, 0), totalTime), totalTime)
+            return extendedVideoPlayer.playbackTime
         }
         guard let time = audioPlayer.time, time.totalTime.isFinite, time.totalTime > 0 else { return nil }
         return (time.currentTime, time.totalTime)
     }
 
     var supportsSeeking: Bool {
-        if isPlayingExtendedVideo { return extendedVideoPlayer.isSeekable }
-        return isPlayingVideo ? videoPlayer.currentItem?.status == .readyToPlay : audioPlayer.supportsSeeking
+        isPlayingVideo ? extendedVideoPlayer.isSeekable : audioPlayer.supportsSeeking
     }
 
     // MARK: - Queue
@@ -218,26 +198,16 @@ final class MacPlayer: NSObject {
         if file.type == .video {
             audioPlayer.stop()
             let videoURL = URL(filePath: file.path)
-            if VideoEngine.current == .extended {
-                stopVideo()
-                activeVideoEngine = .extended
-                videoSize = nil
-                extendedVideoPlayer.play(url: videoURL, from: nil)
-                subtitleController.loadForExtendedPlayer(videoURL: videoURL, extendedPlayer: extendedVideoPlayer)
-                startSubtitleTimer()
-            } else {
-                extendedVideoPlayer.stop()
-                activeVideoEngine = .standard
-                playVideo(at: videoURL)
-            }
+            videoSize = nil
+            extendedVideoPlayer.play(url: videoURL, from: nil)
+            subtitleController.loadForExtendedPlayer(videoURL: videoURL, extendedPlayer: extendedVideoPlayer)
+            startSubtitleTimer()
             notifyChange()
             return
         }
         stopVideo()
-        extendedVideoPlayer.stop()
         stopSubtitleTimer()
         subtitleController.clear()
-        activeVideoEngine = nil
         do {
             try audioPlayer.play(URL(filePath: file.path))
         } catch {
@@ -257,14 +227,8 @@ final class MacPlayer: NSObject {
     }
 
     func resume() {
-        if isPlayingExtendedVideo, extendedVideoPlayer.hasMedia {
+        if isPlayingVideo, extendedVideoPlayer.hasMedia {
             extendedVideoPlayer.resume()
-        } else if isPlayingVideo, let item = videoPlayer.currentItem {
-            // Start over if the video already played to the end
-            if item.duration.isNumeric, item.currentTime() >= item.duration {
-                videoPlayer.seek(to: .zero)
-            }
-            videoPlayer.play()
         } else if audioPlayer.isPaused {
             audioPlayer.resume()
         } else if let currentIndex {
@@ -277,7 +241,6 @@ final class MacPlayer: NSObject {
 
     func pause() {
         audioPlayer.pause()
-        videoPlayer.pause()
         extendedVideoPlayer.pause()
         notifyChange()
     }
@@ -285,10 +248,8 @@ final class MacPlayer: NSObject {
     func stop() {
         audioPlayer.stop()
         stopVideo()
-        extendedVideoPlayer.stop()
         stopSubtitleTimer()
         subtitleController.clear()
-        activeVideoEngine = nil
         queue.removeAll()
         currentIndex = nil
         metadata = nil
@@ -316,14 +277,8 @@ final class MacPlayer: NSObject {
 
     func seek(to time: TimeInterval) {
         guard supportsSeeking else { return }
-        if isPlayingExtendedVideo {
+        if isPlayingVideo {
             extendedVideoPlayer.seek(to: time)
-            subtitleController.update(currentTime: time)
-        } else if isPlayingVideo {
-            videoPlayer.seek(to: CMTime(seconds: time, preferredTimescale: 600),
-                             toleranceBefore: .zero, toleranceAfter: .zero) { [weak self] _ in
-                Task { @MainActor in self?.notifyChange() }
-            }
             subtitleController.update(currentTime: time)
         } else {
             audioPlayer.seek(time: time)

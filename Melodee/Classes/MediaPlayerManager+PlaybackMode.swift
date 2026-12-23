@@ -6,7 +6,6 @@ extension MediaPlayerManager {
     func applyOutputVolume() {
         let volume = playbackMode == .mixed ? mixVolume : 1.0
         audioPlayer.mainMixerNode.outputVolume = volume
-        videoPlayer.volume = volume
         extendedVideoPlayer.volume = volume
     }
 

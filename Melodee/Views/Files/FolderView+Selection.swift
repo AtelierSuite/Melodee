@@ -15,7 +15,6 @@ extension FolderView {
                     resumePlaybackPicker
                     SkipButtonModePicker()
                         .pickerStyle(.menu)
-                    videoEnginePicker
                 }
                 Section {
                     Link(destination: URL(string: "https://github.com/AtelierSuite/Melodee")!) {

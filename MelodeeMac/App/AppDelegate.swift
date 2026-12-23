@@ -143,16 +143,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         player.levelVolume.isOn.toggle()
     }
 
-    @objc func setVideoEngine(_ sender: NSMenuItem) {
-        guard let rawValue = sender.representedObject as? String, let engine = VideoEngine(rawValue: rawValue),
-              engine != VideoEngine.current else {
-            return
-        }
-        UserDefaults.standard.set(engine.rawValue, forKey: VideoEngine.storageKey)
-        // The Extended engine plays more video formats, so the browser lists them again
-        NotificationCenter.default.post(name: .videoEngineDidChange, object: nil)
-    }
-
     @objc func clearQueue(_ sender: Any?) {
         player.clearQueue()
     }
@@ -221,8 +211,6 @@ extension AppDelegate: NSMenuItemValidation {
             menuItem.state = (menuItem.representedObject as? String) == player.skipButtonMode.rawValue ? .on : .off
         case #selector(toggleLevelVolume(_:)):
             menuItem.state = player.levelVolume.isOn ? .on : .off
-        case #selector(setVideoEngine(_:)):
-            menuItem.state = (menuItem.representedObject as? String) == VideoEngine.current.rawValue ? .on : .off
         case #selector(clearQueue(_:)):
             return player.canPlay
         case #selector(editCurrentVideoSubtitles(_:)):

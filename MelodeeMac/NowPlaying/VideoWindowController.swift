@@ -4,19 +4,16 @@
 //
 
 import AppKit
-import AVKit
 import SwiftUI
 
 /// Shows the playing video in its own window, which opens when a video starts and closes when the queue moves on.
-/// Closing the window pauses the video. Videos played with the Extended engine show VLCKit's video
-/// in place of AVKit's player view. Subtitles and synced lyrics render over either engine, and hovering
+/// Closing the window pauses the video. Subtitles and synced lyrics render over the video, and hovering
 /// reveals a captions menu button in the corner.
 @MainActor
 final class VideoWindowController: NSWindowController, NSWindowDelegate {
 
     private let player = MacServices.shared.player
     private let rootContainer = VideoWindowContentView()
-    private let playerView = AVPlayerView()
     /// Holds the view VLCKit draws into.
     private let extendedVideoContainer: NSView = {
         let view = NSView()
@@ -50,10 +47,6 @@ final class VideoWindowController: NSWindowController, NSWindowDelegate {
         super.init(window: window)
         window.delegate = self
 
-        playerView.player = player.videoPlayer
-        // Playback is controlled from the Now Playing bar and Controls menu
-        playerView.controlsStyle = .none
-
         let extendedVideoView = player.extendedVideoPlayer.videoView
         extendedVideoView.frame = extendedVideoContainer.bounds
         extendedVideoView.autoresizingMask = [.width, .height]
@@ -62,7 +55,7 @@ final class VideoWindowController: NSWindowController, NSWindowDelegate {
         rootContainer.wantsLayer = true
         rootContainer.layer?.backgroundColor = NSColor.black.cgColor
 
-        for subview in [playerView, extendedVideoContainer, subtitleOverlayHost] {
+        for subview in [extendedVideoContainer, subtitleOverlayHost] {
             subview.translatesAutoresizingMaskIntoConstraints = false
             rootContainer.addSubview(subview)
             NSLayoutConstraint.activate([
@@ -72,7 +65,6 @@ final class VideoWindowController: NSWindowController, NSWindowDelegate {
                 subview.trailingAnchor.constraint(equalTo: rootContainer.trailingAnchor)
             ])
         }
-        extendedVideoContainer.isHidden = true
 
         configureSubtitlesButton()
         rootContainer.addSubview(subtitlesButton)
@@ -152,8 +144,6 @@ final class VideoWindowController: NSWindowController, NSWindowDelegate {
             return
         }
         window.title = player.metadata?.title ?? file.name
-        playerView.isHidden = player.isPlayingExtendedVideo
-        extendedVideoContainer.isHidden = !player.isPlayingExtendedVideo
         updateSubtitlesButtonAppearance()
         if let videoSize = player.videoSize, sizedVideoPath != file.path {
             sizedVideoPath = file.path
