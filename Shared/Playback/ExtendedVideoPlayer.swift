@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 import VLCKit
 
@@ -82,6 +83,15 @@ final class ExtendedVideoPlayer: NSObject {
     private var isStopRequested = false
     private var hasEnded = false
 
+    /// The text VLC should be drawing over the video.
+    private enum TextSelection: Equatable {
+        case none
+        case track(id: String)
+        case file(URL)
+    }
+    private var textSelection: TextSelection = .none
+    private var addedTextFiles: Set<URL> = []
+
     var hasMedia: Bool { player != nil }
 
     var isPlaying: Bool { player?.isPlaying ?? false }
@@ -134,6 +144,7 @@ final class ExtendedVideoPlayer: NSObject {
         hasStartedPlaying = false
         isStopRequested = false
         hasEnded = false
+        addedTextFiles = []
         hasFinished = false
         knownLength = nil
         playsWhenReady = true
@@ -147,7 +158,9 @@ final class ExtendedVideoPlayer: NSObject {
     func resume() {
         guard let player else { return }
         if hasFinished, let url = player.media?.url {
+            let selection = textSelection
             play(url: url, from: nil)
+            textSelection = selection
             return
         }
         playsWhenReady = true
@@ -206,10 +219,10 @@ final class ExtendedVideoPlayer: NSObject {
         tearDownPlayer()
     }
 
-    /// Embedded subtitle tracks currently reported by VLC for the playing video.
+    /// Embedded subtitle tracks currently reported by VLC for the playing video, without those from separate files.
     var textTracks: [TextTrack] {
         guard let player else { return [] }
-        return player.textTracks.map { track in
+        return player.textTracks.filter { !Self.isFromAddedFile($0.trackId) }.map { track in
             let title = track.trackName.trimmingCharacters(in: .whitespacesAndNewlines)
             let desc = track.trackDescription?.trimmingCharacters(in: .whitespacesAndNewlines)
             let name = !title.isEmpty ? title : (desc?.isEmpty == false ? desc! : track.trackId)
@@ -219,16 +232,57 @@ final class ExtendedVideoPlayer: NSObject {
 
     /// Selects one of VLC's embedded subtitle tracks by ID, or disables all embedded subtitles when `nil`.
     func selectTextTrack(id: String?) {
+        textSelection = id.map { .track(id: $0) } ?? .none
+        applyTextSelection()
+    }
+
+    /// Draws the subtitles in a file into the video, so they also show in Picture in Picture.
+    /// The file must stay in place until another one is shown or playback stops.
+    func showTextFile(_ url: URL) {
+        textSelection = .file(url)
+        applyTextSelection()
+    }
+
+    /// Whether VLC has loaded and is drawing the file passed to `showTextFile`.
+    var isShowingTextFile: Bool {
+        guard case .file(let url) = textSelection, let player else { return false }
+        return player.textTracks.contains { $0.isSelected && Self.isTrack($0.trackId, from: url) }
+    }
+
+    /// Brings VLC in line with `textSelection`. Files load in the background, so this runs again as tracks appear.
+    private func applyTextSelection() {
         guard let player else { return }
-        guard let id else {
-            player.deselectAllTextTracks()
-            return
+        let wanted: VLCMediaPlayer.Track?
+        switch textSelection {
+        case .none:
+            wanted = nil
+        case .track(let id):
+            wanted = player.textTracks.first { $0.trackId == id }
+        case .file(let url):
+            if hasStartedPlaying, addedTextFiles.insert(url).inserted {
+                player.addPlaybackSlave(url, type: .subtitle, enforce: true)
+            }
+            wanted = player.textTracks.first { Self.isTrack($0.trackId, from: url) }
         }
-        if let track = player.textTracks.first(where: { $0.trackId == id }) {
-            player.selectTextTracks([track])
-        } else {
+        if let wanted {
+            if !wanted.isSelected {
+                player.selectTextTracks([wanted])
+            }
+        } else if player.textTracks.contains(where: \.isSelected) {
             player.deselectAllTextTracks()
         }
+    }
+
+    // VLC names tracks from separate files "<MD5 of the file's URL>/spu/0", and the video's own "spu/0"
+
+    private static func isFromAddedFile(_ trackID: String) -> Bool {
+        let prefix = trackID.prefix { $0 != "/" }
+        return prefix.count == 32 && prefix.allSatisfy(\.isHexDigit)
+    }
+
+    private static func isTrack(_ trackID: String, from url: URL) -> Bool {
+        let digest = Insecure.MD5.hash(data: Data(url.absoluteString.utf8))
+        return trackID.lowercased().hasPrefix(digest.map { String(format: "%02x", $0) }.joined() + "/")
     }
 
     private func tearDownPlayer() {
@@ -251,6 +305,7 @@ final class ExtendedVideoPlayer: NSObject {
         player.stop()
         player.drawable = nil
         self.player = nil
+        textSelection = .none
     }
 
     /// Hands the parsed file to the player and starts it, unless it was paused while parsing.
@@ -328,6 +383,7 @@ extension ExtendedVideoPlayer: VLCMediaPlayerDelegate {
                 self.invalidatePictureInPicturePlaybackState()
                 self.onPausedChanged?(false)
                 self.reportVideoSizeIfNeeded(for: player)
+                self.applyTextSelection()
                 self.onTextTracksChanged?(self.textTracks)
             case .paused:
                 self.invalidatePictureInPicturePlaybackState()
@@ -373,11 +429,16 @@ extension ExtendedVideoPlayer: VLCMediaPlayerDelegate {
         notifyTextTracksIfNeeded(trackType)
     }
 
+    func mediaPlayerTrackSelected(_ trackType: VLCMedia.TrackType, selectedId: String, unselectedId: String) {
+        notifyTextTracksIfNeeded(trackType)
+    }
+
     private func notifyTextTracksIfNeeded(_ trackType: VLCMedia.TrackType) {
         guard trackType == .text else { return }
         nonisolated(unsafe) weak let playerRef = self
         DispatchQueue.main.async {
             guard let self = playerRef, self.player != nil, !self.isStopRequested else { return }
+            self.applyTextSelection()
             self.onTextTracksChanged?(self.textTracks)
         }
     }
