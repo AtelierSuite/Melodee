@@ -146,13 +146,7 @@ struct NPControllerSection: View {
         ZStack {
             Color.clear
             if mediaPlayer.isCurrentlyPlayingVideo() {
-                Group {
-                    if mediaPlayer.activeVideoEngine == .extended {
-                        NPExtendedVideoSurface(isActive: !mediaPlayer.isVideoFullScreen)
-                    } else {
-                        NPVideoSurface(isActive: !mediaPlayer.isVideoFullScreen)
-                    }
-                }
+                NPExtendedVideoSurface(isActive: !mediaPlayer.isVideoFullScreen)
                 .aspectRatio(mediaPlayer.videoAspectRatio ?? 1.0, contentMode: .fit)
                 .background(NPScreenFrameReader(reference: videoFrame))
                 .overlay {

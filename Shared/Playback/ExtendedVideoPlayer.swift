@@ -9,7 +9,7 @@ import AppKit
 typealias ExtendedVideoPlatformView = NSView
 #endif
 
-/// Plays video files through VLCKit (the Extended video engine), which decodes formats AVPlayer
+/// Plays video files through VLCKit, which decodes formats AVPlayer
 /// can't and deinterlaces interlaced video.
 ///
 /// A new `VLCMediaPlayer` is created for every file so that late events from the previous file
@@ -414,7 +414,7 @@ final class ExtendedVideoView: UIView, @preconcurrency VLCPictureInPictureDrawab
     }
 }
 
-/// Answers the Picture in Picture window's playback requests for the Extended video engine.
+/// Answers the Picture in Picture window's playback requests.
 /// Times are in milliseconds.
 final class ExtendedVideoPictureInPictureMediaController: NSObject, VLCPictureInPictureMediaControlling {
 

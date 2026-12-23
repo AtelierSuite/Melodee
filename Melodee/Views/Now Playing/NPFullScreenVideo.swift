@@ -130,14 +130,9 @@ struct NPFullScreenVideo: View {
         }
     }
 
-    @ViewBuilder
     private var surface: some View {
         // Only while full screen, so this doesn't take the video back from Now Playing as it's dismissed
-        if mediaPlayer.activeVideoEngine == .extended {
-            NPExtendedVideoSurface(isActive: !hasHandedBack && mediaPlayer.isVideoFullScreen)
-        } else {
-            NPVideoSurface(isActive: !hasHandedBack && mediaPlayer.isVideoFullScreen)
-        }
+        NPExtendedVideoSurface(isActive: !hasHandedBack && mediaPlayer.isVideoFullScreen)
     }
 
     // MARK: Layout

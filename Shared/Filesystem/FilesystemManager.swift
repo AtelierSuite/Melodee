@@ -175,7 +175,7 @@ class FilesystemManager {
         "dsf", "dff"
     ]
 
-    /// Video file extensions recognized by the file browser. AVPlayer decodes all of these.
+    /// Video file extensions that AVPlayer also decodes, for previews and trimming.
     static let videoExtensions: Set<String> = [
         "mp4", "m4v", "mov", "3gp", "3g2"
     ]

@@ -1,7 +1,7 @@
 import SwiftUI
 import UIKit
 
-/// Shows the video VLCKit is drawing when the Extended video engine is playing.
+/// Shows the video VLCKit is drawing.
 /// The Now Playing controls below it handle playback, as VLCKit has no built-in controls.
 struct NPExtendedVideoSurface: UIViewRepresentable {
 

@@ -1,4 +1,3 @@
-@preconcurrency import AVFoundation
 import Foundation
 import Videoglot
 
@@ -34,18 +33,6 @@ final class VideoSubtitleController {
 
     /// Called whenever tracks change or selection changes (used by AppKit observers on Mac).
     @ObservationIgnored var onChange: (() -> Void)?
-    /// Set by the player: swaps the playing item for one on `asset`, keeping its position and play state.
-    @ObservationIgnored var replacePlayerAsset: ((AVAsset) -> AVPlayerItem?)?
-
-    @ObservationIgnored private weak var avPlayerItem: AVPlayerItem?
-    @ObservationIgnored private var originalAsset: AVAsset?
-    @ObservationIgnored private var composition: VideoSubtitleComposition?
-    @ObservationIgnored private var compositionTrackID: String?
-    @ObservationIgnored private var compositionLegibleGroup: AVMediaSelectionGroup?
-    @ObservationIgnored private var compositionOption: AVMediaSelectionOption?
-    @ObservationIgnored private var compositionTask: Task<Void, Never>?
-    @ObservationIgnored private var avLegibleGroup: AVMediaSelectionGroup?
-    @ObservationIgnored private var avLegibleOptions: [AVMediaSelectionOption] = []
     @ObservationIgnored private weak var extendedVideoPlayer: ExtendedVideoPlayer?
     @ObservationIgnored private var vlcTracks: [ExtendedVideoPlayer.TextTrack] = []
     @ObservationIgnored private var sidecarTracks: [VideoSubtitleTrack] = []
@@ -56,41 +43,9 @@ final class VideoSubtitleController {
     @ObservationIgnored private var lastKnownTime: TimeInterval = 0
     @ObservationIgnored private var loadTask: Task<Void, Never>?
 
-    init() {
-        VideoSubtitleComposition.removeStaleFiles()
-    }
-
     // MARK: - Loading
 
-    /// Loads embedded `AVMediaSelectionGroup` tracks, sidecar files, and embedded lyrics for a standard-engine video.
-    func loadForAVPlayer(videoURL: URL, item: AVPlayerItem) {
-        resetState(for: videoURL)
-        self.avPlayerItem = item
-        self.originalAsset = item.asset
-
-        let url = videoURL
-        loadTask = Task { [weak self] in
-            async let sidecars = Self.discoverSidecarTracks(for: url)
-            async let lyricsDoc = EmbeddedLyrics.document(for: url)
-            async let legibleGroup: AVMediaSelectionGroup? = try? await item.asset.loadMediaSelectionGroup(for: .legible)
-
-            let resolvedSidecars = await sidecars
-            let resolvedLyrics = await lyricsDoc
-            let resolvedGroup = await legibleGroup
-
-            guard !Task.isCancelled, let self, self.videoURL == url, self.avPlayerItem === item else { return }
-
-            self.sidecarTracks = resolvedSidecars
-            self.setEmbeddedLyricsDocument(resolvedLyrics)
-            self.avLegibleGroup = resolvedGroup
-            self.avLegibleOptions = resolvedGroup?.options.filter {
-                !$0.hasMediaCharacteristic(.containsOnlyForcedSubtitles)
-            } ?? []
-            self.rebuildAvailableTracks(applyInitialPreference: true)
-        }
-    }
-
-    /// Loads sidecar files, embedded lyrics, and listens for VLCKit text tracks for an extended-engine video.
+    /// Loads sidecar files, embedded lyrics, and listens for VLCKit text tracks for a video.
     func loadForExtendedPlayer(videoURL: URL, extendedPlayer: ExtendedVideoPlayer) {
         resetState(for: videoURL)
         self.extendedVideoPlayer = extendedPlayer
@@ -135,8 +90,6 @@ final class VideoSubtitleController {
             self.sidecarTracks = resolvedSidecars
             self.setEmbeddedLyricsDocument(resolvedLyrics)
             self.rebuildAvailableTracks(applyInitialPreference: false)
-            // The edited text has to be written into a new subtitle track
-            self.compositionTrackID = nil
             if let currentSelection, self.availableTracks.contains(where: { $0.id == currentSelection }) {
                 self.applySelection(currentSelection, persistPreference: false)
             } else if let currentSelection {
@@ -152,10 +105,6 @@ final class VideoSubtitleController {
         loadTask?.cancel()
         loadTask = nil
         videoURL = nil
-        avPlayerItem = nil
-        discardComposition()
-        avLegibleGroup = nil
-        avLegibleOptions = []
         extendedVideoPlayer = nil
         vlcTracks = []
         sidecarTracks = []
@@ -211,10 +160,6 @@ final class VideoSubtitleController {
         loadTask?.cancel()
         loadTask = nil
         videoURL = url
-        avPlayerItem = nil
-        discardComposition()
-        avLegibleGroup = nil
-        avLegibleOptions = []
         extendedVideoPlayer = nil
         vlcTracks = []
         sidecarTracks = []
@@ -252,23 +197,7 @@ final class VideoSubtitleController {
     private func rebuildAvailableTracks(applyInitialPreference: Bool) {
         var tracks: [VideoSubtitleTrack] = []
 
-        // 1. Embedded AVPlayer legible tracks
-        for (index, option) in avLegibleOptions.enumerated() {
-            let lang = option.extendedLanguageTag ?? option.locale?.identifier
-            let title = option.displayName.isEmpty
-                ? String(localized: "Subtitles.TrackNumber.\(index + 1)")
-                : option.displayName
-            let id = "av:\(index):\(lang ?? title)"
-            tracks.append(VideoSubtitleTrack(
-                id: id,
-                title: title,
-                languageCode: lang,
-                isLyrics: false,
-                source: .avMediaOption(index: index)
-            ))
-        }
-
-        // 2. Embedded VLCKit text tracks
+        // 1. Embedded VLCKit text tracks
         for vlcTrack in vlcTracks {
             let title = Self.displayName(forVLCTrack: vlcTrack)
             tracks.append(VideoSubtitleTrack(
@@ -280,10 +209,10 @@ final class VideoSubtitleController {
             ))
         }
 
-        // 3. Sidecar subtitle and synced-lyrics files
+        // 2. Sidecar subtitle and synced-lyrics files
         tracks.append(contentsOf: sidecarTracks)
 
-        // 4. Embedded lyrics
+        // 3. Embedded lyrics
         if let embeddedLyricsTrack {
             tracks.append(embeddedLyricsTrack)
         }
@@ -313,7 +242,7 @@ final class VideoSubtitleController {
             SubtitlePreferences.saveSelection(track, for: videoURL.path(percentEncoded: false))
         }
 
-        // Timed text from files and tags, which Melodee shows itself unless AVPlayer can draw it
+        // Timed text from files and tags, which Melodee shows itself
         var document: TimedTextDocument?
         unsyncedLyrics = nil
         switch track?.source {
@@ -329,39 +258,6 @@ final class VideoSubtitleController {
             break
         }
 
-        if avPlayerItem != nil {
-            if let track, let timedDocument = document, timedDocument.hasTimedCues, replacePlayerAsset != nil {
-                if compositionTrackID == track.id, let composition, !isPlayingComposition,
-                   let newItem = replacePlayerAsset?(composition.asset) {
-                    avPlayerItem = newItem
-                }
-                if compositionTrackID == track.id, isPlayingComposition {
-                    compositionTask?.cancel()
-                    selectCompositionOption()
-                    document = nil
-                } else {
-                    if isPlayingComposition, let group = compositionLegibleGroup {
-                        avPlayerItem?.select(nil, in: group)
-                    } else if let group = avLegibleGroup {
-                        avPlayerItem?.select(nil, in: group)
-                    }
-                    // The overlay shows the text until AVPlayer can take over
-                    buildComposition(for: track.id, document: timedDocument)
-                }
-            } else {
-                compositionTask?.cancel()
-                if case .avMediaOption(let index) = track?.source, avLegibleOptions.indices.contains(index) {
-                    restoreOriginalAsset()
-                    if let group = avLegibleGroup {
-                        avPlayerItem?.select(avLegibleOptions[index], in: group)
-                    }
-                } else if isPlayingComposition, let group = compositionLegibleGroup {
-                    avPlayerItem?.select(nil, in: group)
-                } else if let group = avLegibleGroup {
-                    avPlayerItem?.select(nil, in: group)
-                }
-            }
-        }
         if let extendedVideoPlayer {
             if case .vlcTextTrack(let vlcTrackID) = track?.source {
                 extendedVideoPlayer.selectTextTrack(id: vlcTrackID)
@@ -373,69 +269,6 @@ final class VideoSubtitleController {
         activeDocument = document
         activeText = document?.activeText(at: lastKnownTime)
         onChange?()
-    }
-
-    // MARK: - Subtitle Track Composition
-
-    private var isPlayingComposition: Bool {
-        guard let composition, let avPlayerItem else { return false }
-        return avPlayerItem.asset === composition.asset
-    }
-
-    private func selectCompositionOption() {
-        guard let group = compositionLegibleGroup, let option = compositionOption else { return }
-        avPlayerItem?.select(option, in: group)
-    }
-
-    /// Writes `document` into a subtitle track and swaps the playing item for a composition holding it.
-    private func buildComposition(for trackID: String, document: TimedTextDocument) {
-        compositionTask?.cancel()
-        guard let videoURL else { return }
-        compositionTask = Task { [weak self] in
-            guard let built = try? await VideoSubtitleComposition.make(videoURL: videoURL, document: document) else {
-                return
-            }
-            let group = try? await built.asset.loadMediaSelectionGroup(for: .legible)
-            let option = group?.options.first { !$0.hasMediaCharacteristic(.containsOnlyForcedSubtitles) }
-            guard let self, !Task.isCancelled, self.videoURL == videoURL, self.selectedTrackID == trackID,
-                  self.avPlayerItem != nil, let group, let option,
-                  let newItem = self.replacePlayerAsset?(built.asset) else {
-                try? FileManager.default.removeItem(at: built.subtitleFileURL)
-                return
-            }
-            if let previous = self.composition {
-                try? FileManager.default.removeItem(at: previous.subtitleFileURL)
-            }
-            self.composition = built
-            self.compositionTrackID = trackID
-            self.compositionLegibleGroup = group
-            self.compositionOption = option
-            self.avPlayerItem = newItem
-            newItem.select(option, in: group)
-            self.activeDocument = nil
-            self.activeText = nil
-            self.onChange?()
-        }
-    }
-
-    /// Goes back to playing the video file itself, for its own subtitle tracks.
-    private func restoreOriginalAsset() {
-        guard isPlayingComposition, let originalAsset,
-              let newItem = replacePlayerAsset?(originalAsset) else { return }
-        avPlayerItem = newItem
-    }
-
-    private func discardComposition() {
-        compositionTask?.cancel()
-        compositionTask = nil
-        if let composition {
-            try? FileManager.default.removeItem(at: composition.subtitleFileURL)
-        }
-        composition = nil
-        compositionTrackID = nil
-        compositionLegibleGroup = nil
-        compositionOption = nil
-        originalAsset = nil
     }
 
     private static func displayName(forVLCTrack track: ExtendedVideoPlayer.TextTrack) -> String {

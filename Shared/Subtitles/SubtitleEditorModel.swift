@@ -161,7 +161,7 @@ final class SubtitleEditorModel {
         switch source {
         case .sidecar(let file):
             sidecarFiles.first { $0.url.standardizedFileURL == file.url.standardizedFileURL }.map { .sidecar($0) }
-        case .avMediaOption, .vlcTextTrack:
+        case .vlcTextTrack:
             embeddedTracks.first.map { .embeddedTrack($0) }
         case .embeddedLyrics:
             hasEmbeddedLyrics ? .embeddedLyrics : nil
