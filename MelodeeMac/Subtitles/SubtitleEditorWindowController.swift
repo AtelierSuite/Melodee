@@ -40,6 +40,10 @@ final class SubtitleEditorWindowController: NSWindowController, NSWindowDelegate
         fatalError("init(coder:) has not been implemented")
     }
 
+    func hasUnsavedEdits(at url: URL) -> Bool {
+        (model.hasUnsavedChanges || model.isSaving) && FilesystemManager.isPath(filePath, atOrInside: url)
+    }
+
     func windowWillClose(_ notification: Notification) {
         model.tearDown()
         onClose(filePath)

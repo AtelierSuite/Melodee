@@ -61,6 +61,11 @@ final class TagInspectorModel {
         isDirty && !isLoading && !isSaving && tag.hasValidNumbersAllowingTokens && loadedFiles == files
     }
 
+    /// Whether the file, or a file inside the folder, has edits that were not written yet.
+    func hasUnsavedEdits(at url: URL) -> Bool {
+        (isDirty || isSaving) && loadedFiles.contains { FilesystemManager.isPath($0.path, atOrInside: url) }
+    }
+
     func edit(_ newFiles: [FSFile]) {
         loadTask?.cancel()
         files = newFiles

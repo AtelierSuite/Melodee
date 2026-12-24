@@ -399,6 +399,12 @@ class FilesystemManager {
         normalizedPath(url.resolvingSymlinksInPath().path(percentEncoded: false)).lowercased()
     }
 
+    static func isPath(_ path: String, atOrInside url: URL) -> Bool {
+        let path = lockPath(for: URL(filePath: path))
+        let parentPath = lockPath(for: url)
+        return path == parentPath || path.hasPrefix(parentPath + "/")
+    }
+
     func delete(_ file: any FilesystemObject) {
         do {
             try manager.removeItem(atPath: file.path)

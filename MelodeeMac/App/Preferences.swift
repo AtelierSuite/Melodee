@@ -15,6 +15,8 @@ enum Preferences {
     static let repeatModeKey = "RepeatMode"
     static let selectedLocationKey = "SelectedLibraryLocation"
     static let gridIconSizeKey = "GridIconSize"
+    static let mcpServerEnabledKey = "MCPServerEnabled"
+    static let mcpServerReadOnlyKey = "MCPServerReadOnly"
 
     static var browserViewMode: BrowserViewMode {
         get { BrowserViewMode(rawValue: UserDefaults.standard.string(forKey: browserViewModeKey) ?? "") ?? .list }
@@ -38,6 +40,16 @@ enum Preferences {
             UserDefaults.standard.set(newValue, forKey: gridIconSizeKey)
             NotificationCenter.default.post(name: .browserDisplayDidChange, object: nil)
         }
+    }
+
+    static var isMCPServerEnabled: Bool {
+        get { UserDefaults.standard.bool(forKey: mcpServerEnabledKey) }
+        set { UserDefaults.standard.set(newValue, forKey: mcpServerEnabledKey) }
+    }
+
+    static var isMCPServerReadOnly: Bool {
+        get { UserDefaults.standard.bool(forKey: mcpServerReadOnlyKey) }
+        set { UserDefaults.standard.set(newValue, forKey: mcpServerReadOnlyKey) }
     }
 
     /// The sidebar location shown when the window opens, stored by its identifier.

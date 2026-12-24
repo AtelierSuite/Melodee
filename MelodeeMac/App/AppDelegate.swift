@@ -24,6 +24,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationWillFinishLaunching(_ notification: Notification) {
         NSWindow.allowsAutomaticWindowTabbing = false
         NSApp.mainMenu = MainMenuBuilder.build()
+        SiriLibraryStore.shared.configure(
+            fileManager: MacServices.shared.fileManager,
+            externalFolders: MacServices.shared.externalFolders
+        )
         if #available(macOS 27.3, *) {
             MelodeeMacSiriBridge.shared.register()
             SiriLibraryStore.shared.scheduleReindex()
@@ -45,6 +49,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
         videoWindowController = VideoWindowController()
         showMainWindow(nil)
+        MCPServerManager.shared.toolHandler.onLibraryChange = { [weak self] paths in
+            self?.mainWindowController?.splitViewController.libraryDidChange(atPaths: paths)
+        }
+        MCPServerManager.shared.toolHandler.hasUnsavedEdits = { [weak self] url in
+            guard let self else { return false }
+            return mainWindowController?.splitViewController.inspectorModel.hasUnsavedEdits(at: url) == true
+                || subtitleEditorWindows.values.contains { $0.hasUnsavedEdits(at: url) }
+        }
+        MCPServerManager.shared.startIfEnabled()
         #if DEBUG
         if ScreenshotStage.isRequested, let mainWindowController {
             ScreenshotStage.stage(mainWindowController)

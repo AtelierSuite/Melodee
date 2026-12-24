@@ -23,6 +23,7 @@
 		4D454C4F4D41430000000030 /* VLCKit in Frameworks */ = {isa = PBXBuildFile; productRef = 4D454C4F4D41430000000031 /* VLCKit */; };
 		4D454C4F4D41430000000032 /* Videoglot in Frameworks */ = {isa = PBXBuildFile; productRef = 4D454C4F4D41430000000033 /* Videoglot */; };
 		4D454C4F4D41430000000034 /* Audioglot in Frameworks */ = {isa = PBXBuildFile; productRef = 4D454C4F4D41430000000035 /* Audioglot */; };
+		4D454C4F4D41430000000036 /* MCP in Frameworks */ = {isa = PBXBuildFile; productRef = 4D454C4F4D41430000000037 /* MCP */; };
 		4D454C4F5749440000000012 /* MelodeeMixer.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 4D454C4F5749440000000001 /* MelodeeMixer.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 /* End PBXBuildFile section */
 
@@ -155,6 +156,7 @@
 				4D454C4F4D41430000000030 /* VLCKit in Frameworks */,
 				4D454C4F4D41430000000032 /* Videoglot in Frameworks */,
 				4D454C4F4D41430000000034 /* Audioglot in Frameworks */,
+				4D454C4F4D41430000000036 /* MCP in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -227,6 +229,7 @@
 				4D454C4F4D41430000000031 /* VLCKit */,
 				4D454C4F4D41430000000033 /* Videoglot */,
 				4D454C4F4D41430000000035 /* Audioglot */,
+				4D454C4F4D41430000000037 /* MCP */,
 			);
 			productName = Melodee;
 			productReference = 4D454C4F4D41430000000004 /* Melodee.app */;
@@ -335,6 +338,7 @@
 				A6107C010000000000000001 /* XCLocalSwiftPackageReference "Packages/Audioglot" */,
 				A6107C010000000000000002 /* XCLocalSwiftPackageReference "Packages/Videoglot" */,
 				E4F736C22F3A010000A203FE /* XCRemoteSwiftPackageReference "VLCKit" */,
+				4D454C4F4D41430000000038 /* XCRemoteSwiftPackageReference "swift-sdk" */,
 			);
 			preferredProjectObjectVersion = 77;
 			productRefGroup = E4A4D6482AAEF11F0062D12C /* Products */;
@@ -676,6 +680,7 @@
 				DEAD_CODE_STRIPPING = YES;
 				ENABLE_APP_SANDBOX = YES;
 				ENABLE_HARDENED_RUNTIME = YES;
+				ENABLE_INCOMING_NETWORK_CONNECTIONS = YES;
 				ENABLE_OUTGOING_NETWORK_CONNECTIONS = YES;
 				ENABLE_USER_SCRIPT_SANDBOXING = NO;
 				ENABLE_USER_SELECTED_FILES = readwrite;
@@ -713,6 +718,7 @@
 				DEAD_CODE_STRIPPING = YES;
 				ENABLE_APP_SANDBOX = YES;
 				ENABLE_HARDENED_RUNTIME = YES;
+				ENABLE_INCOMING_NETWORK_CONNECTIONS = YES;
 				ENABLE_OUTGOING_NETWORK_CONNECTIONS = YES;
 				ENABLE_USER_SCRIPT_SANDBOXING = NO;
 				ENABLE_USER_SELECTED_FILES = readwrite;
@@ -891,6 +897,14 @@
 				version = "4.0.0-b1";
 			};
 		};
+		4D454C4F4D41430000000038 /* XCRemoteSwiftPackageReference "swift-sdk" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/modelcontextprotocol/swift-sdk";
+			requirement = {
+				kind = upToNextMajorVersion;
+				minimumVersion = 1.0.0;
+			};
+		};
 /* End XCRemoteSwiftPackageReference section */
 
 /* Begin XCSwiftPackageProductDependency section */
@@ -973,6 +987,11 @@
 			isa = XCSwiftPackageProductDependency;
 			package = A6107C010000000000000001 /* XCLocalSwiftPackageReference "Packages/Audioglot" */;
 			productName = Audioglot;
+		};
+		4D454C4F4D41430000000037 /* MCP */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 4D454C4F4D41430000000038 /* XCRemoteSwiftPackageReference "swift-sdk" */;
+			productName = MCP;
 		};
 /* End XCSwiftPackageProductDependency section */
 	};
