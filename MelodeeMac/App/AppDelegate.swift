@@ -82,6 +82,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         NSApp.orderFrontStandardAboutPanel(options: [.credits: AboutCredits.make()])
     }
 
+    @objc func showSettings(_ sender: Any?) {
+        SettingsWindowController.shared.showWindow(sender)
+    }
+
     @objc func openGitHub(_ sender: Any?) {
         guard let url = URL(string: "https://github.com/AtelierSuite/Melodee") else { return }
         NSWorkspace.shared.open(url)

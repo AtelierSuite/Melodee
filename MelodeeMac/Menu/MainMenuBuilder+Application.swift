@@ -11,6 +11,8 @@ extension MainMenuBuilder {
         let menu = NSMenu(title: applicationName)
         menu.addItem(formattedItem("Menu.About", action: #selector(AppDelegate.showAbout(_:))))
         menu.addItem(.separator())
+        menu.addItem(item("Menu.Settings", action: #selector(AppDelegate.showSettings(_:)), keyEquivalent: ","))
+        menu.addItem(.separator())
         let servicesItem = item("Menu.Services", action: nil)
         let servicesMenu = NSMenu()
         servicesItem.submenu = servicesMenu

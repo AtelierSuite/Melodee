@@ -5,6 +5,10 @@
 
 import Foundation
 
+extension Notification.Name {
+    static let browserDisplayDidChange = Notification.Name("BrowserDisplayDidChange")
+}
+
 enum Preferences {
 
     static let browserViewModeKey = "BrowserViewMode"
@@ -14,7 +18,10 @@ enum Preferences {
 
     static var browserViewMode: BrowserViewMode {
         get { BrowserViewMode(rawValue: UserDefaults.standard.string(forKey: browserViewModeKey) ?? "") ?? .list }
-        set { UserDefaults.standard.set(newValue.rawValue, forKey: browserViewModeKey) }
+        set {
+            UserDefaults.standard.set(newValue.rawValue, forKey: browserViewModeKey)
+            NotificationCenter.default.post(name: .browserDisplayDidChange, object: nil)
+        }
     }
 
     static var repeatMode: RepeatMode {
@@ -27,7 +34,10 @@ enum Preferences {
             let size = UserDefaults.standard.double(forKey: gridIconSizeKey)
             return size > 0 ? size : BrowserGridItem.defaultIconSize
         }
-        set { UserDefaults.standard.set(newValue, forKey: gridIconSizeKey) }
+        set {
+            UserDefaults.standard.set(newValue, forKey: gridIconSizeKey)
+            NotificationCenter.default.post(name: .browserDisplayDidChange, object: nil)
+        }
     }
 
     /// The sidebar location shown when the window opens, stored by its identifier.
