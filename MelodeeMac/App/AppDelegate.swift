@@ -8,6 +8,8 @@ import AppKit
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
 
+    static let sourceCodeURL = URL(string: "https://github.com/AtelierSuite/Melodee")!
+
     private var mainWindowController: MainWindowController?
     private let player = MacServices.shared.player
     private var videoWindowController: VideoWindowController?
@@ -100,8 +102,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     @objc func openGitHub(_ sender: Any?) {
-        guard let url = URL(string: "https://github.com/AtelierSuite/Melodee") else { return }
-        NSWorkspace.shared.open(url)
+        NSWorkspace.shared.open(Self.sourceCodeURL)
     }
 
     /// Adds folders to the sidebar, so Melodee can play music kept anywhere on the Mac.

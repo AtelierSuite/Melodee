@@ -12,6 +12,7 @@ final class SettingsWindowController: NSWindowController {
         tabs.transitionOptions = [.allowUserInteraction]
         tabs.addPane(MacText.string("Settings.General"), symbol: "gearshape", GeneralSettingsPane())
         tabs.addPane(MacText.string("Settings.MCP"), symbol: "cpu", MCPSettingsPane(server: .shared))
+        tabs.addPane(MacText.string("Settings.Attributions"), symbol: "doc.text", AttributionsSettingsPane())
         let window = NSWindow(contentViewController: tabs)
         window.styleMask = [.titled, .closable]
         window.toolbarStyle = .preference
