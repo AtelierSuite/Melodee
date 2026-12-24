@@ -13,33 +13,46 @@ enum TagFileIO {
     /// - Parameter properties: Raw property values to write after the tag, where an empty array removes the property.
     nonisolated static func save(_ tag: Tag, to file: FSFile, albumArtRemoved: Bool,
                                  properties: [String: [String]] = [:]) async -> Bool {
-        return await Task.detached(priority: .userInitiated) {
+        let task = Task.detached(priority: .userInitiated) {
             // Each save opens its own file, since TagLib files can't be shared across tasks
-            guard let tagFile = TagLibFile(path: file.path) else {
-                debugPrint("Could not open file \(file.name) for saving")
-                return false
+            FileLock.withLock(URL(filePath: file.path)) {
+                let version = FileVersion(path: file.path)
+                guard let tagFile = TagLibFile(path: file.path) else {
+                    debugPrint("Could not open file \(file.name) for saving")
+                    return false
+                }
+                var tag = tag
+                // The track number is the only number field that takes a token
+                if let track = tag.track {
+                    tag.track = replaceTokens(track, file: file)
+                    guard tag.hasValidNumbers else { return false }
+                }
+                let albumArt = tag.albumArt.flatMap { sanitizedImageData($0) }
+                TagWriter.apply(tag, to: tagFile, albumArt: albumArt, albumArtRemoved: albumArtRemoved) {
+                    replaceTokens($0, file: file)
+                }
+                for (key, values) in properties {
+                    tagFile.setValues(values.isEmpty ? nil : values, forProperty: key)
+                }
+                guard !Task.isCancelled, FileVersion(path: file.path) == version else {
+                    debugPrint("\(file.name) changed, or the edit was cancelled, before its tags were saved")
+                    return false
+                }
+                return tagFile.save()
             }
-            var tag = tag
-            // The track number is the only number field that takes a token
-            if let track = tag.track {
-                tag.track = replaceTokens(track, file: file)
-                guard tag.hasValidNumbers else { return false }
-            }
-            let albumArt = tag.albumArt.flatMap { sanitizedImageData($0) }
-            TagWriter.apply(tag, to: tagFile, albumArt: albumArt, albumArtRemoved: albumArtRemoved) {
-                replaceTokens($0, file: file)
-            }
-            for (key, values) in properties {
-                tagFile.setValues(values.isEmpty ? nil : values, forProperty: key)
-            }
-            return tagFile.save()
-        }.value
+        }
+        return await withTaskCancellationHandler {
+            await task.value
+        } onCancel: {
+            task.cancel()
+        }
     }
 
     nonisolated static func removeAllTags(from file: FSFile) async -> Bool {
         return await Task.detached(priority: .userInitiated) {
-            guard let tagFile = TagLibFile(path: file.path) else { return false }
-            return tagFile.removeAllTags()
+            FileLock.withLock(URL(filePath: file.path)) {
+                TagLibFile(path: file.path)?.removeAllTags() ?? false
+            }
         }.value
     }
 

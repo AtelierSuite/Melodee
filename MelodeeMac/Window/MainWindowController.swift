@@ -26,6 +26,9 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
         browser.onNavigate = { [weak self] in
             self?.browserDidNavigate()
         }
+        NotificationCenter.default.addObserver(
+            self, selector: #selector(browserDisplayDidChange(_:)), name: .browserDisplayDidChange, object: nil
+        )
     }
 
     required init?(coder: NSCoder) {
@@ -95,7 +98,16 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
 
     private func setViewMode(_ mode: BrowserViewMode) {
         browser.viewMode = mode
-        viewModeGroup?.selectedIndex = mode == .grid ? 0 : 1
+    }
+
+    /// Settings changes these as well, so the window follows what is stored.
+    @objc private func browserDisplayDidChange(_ notification: Notification) {
+        let viewMode = Preferences.browserViewMode
+        if browser.viewMode != viewMode {
+            browser.viewMode = viewMode
+        }
+        browser.setGridIconSize(Preferences.gridIconSize)
+        viewModeGroup?.selectedIndex = viewMode == .grid ? 0 : 1
     }
 
     @objc func playAll(_ sender: Any?) {

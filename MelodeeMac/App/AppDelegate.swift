@@ -8,6 +8,8 @@ import AppKit
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
 
+    static let sourceCodeURL = URL(string: "https://github.com/AtelierSuite/Melodee")!
+
     private var mainWindowController: MainWindowController?
     private let player = MacServices.shared.player
     private var videoWindowController: VideoWindowController?
@@ -24,6 +26,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationWillFinishLaunching(_ notification: Notification) {
         NSWindow.allowsAutomaticWindowTabbing = false
         NSApp.mainMenu = MainMenuBuilder.build()
+        SiriLibraryStore.shared.configure(
+            fileManager: MacServices.shared.fileManager,
+            externalFolders: MacServices.shared.externalFolders
+        )
         if #available(macOS 27.3, *) {
             MelodeeMacSiriBridge.shared.register()
             SiriLibraryStore.shared.scheduleReindex()
@@ -45,6 +51,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
         videoWindowController = VideoWindowController()
         showMainWindow(nil)
+        MCPServerManager.shared.toolHandler.onLibraryChange = { [weak self] paths in
+            self?.mainWindowController?.splitViewController.libraryDidChange(atPaths: paths)
+        }
+        MCPServerManager.shared.toolHandler.hasUnsavedEdits = { [weak self] url in
+            guard let self else { return false }
+            return mainWindowController?.splitViewController.inspectorModel.hasUnsavedEdits(at: url) == true
+                || subtitleEditorWindows.values.contains { $0.hasUnsavedEdits(at: url) }
+        }
+        MCPServerManager.shared.startIfEnabled()
         #if DEBUG
         if ScreenshotStage.isRequested, let mainWindowController {
             ScreenshotStage.stage(mainWindowController)
@@ -62,6 +77,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// Music keeps playing with the window closed, as it does in Music.
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
         false
+    }
+
+    func applicationWillTerminate(_ notification: Notification) {
+        FileLock.close()
     }
 
     func applicationSupportsSecureRestorableState(_ app: NSApplication) -> Bool {
@@ -82,9 +101,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         NSApp.orderFrontStandardAboutPanel(options: [.credits: AboutCredits.make()])
     }
 
+    @objc func showSettings(_ sender: Any?) {
+        SettingsWindowController.shared.showWindow(sender)
+    }
+
     @objc func openGitHub(_ sender: Any?) {
-        guard let url = URL(string: "https://github.com/AtelierSuite/Melodee") else { return }
-        NSWorkspace.shared.open(url)
+        NSWorkspace.shared.open(Self.sourceCodeURL)
     }
 
     /// Adds folders to the sidebar, so Melodee can play music kept anywhere on the Mac.

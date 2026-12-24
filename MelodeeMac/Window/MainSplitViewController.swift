@@ -87,6 +87,20 @@ final class MainSplitViewController: NSSplitViewController {
         MacServices.shared.player.refreshMetadata(forPaths: paths)
     }
 
+    /// Lists the folder again after an agent changed files, and keeps the inspector from showing outdated tags.
+    func libraryDidChange(atPaths paths: Set<String>) {
+        browserViewController.reload()
+        let inspectedFiles = inspectorModel.files
+        guard !inspectedFiles.isEmpty, !inspectorModel.isDirty, !inspectorModel.isSaving else { return }
+        if !inspectedFiles.allSatisfy({ FileManager.default.fileExists(atPath: $0.path) }) {
+            closeInspector()
+        } else if inspectedFiles.contains(where: { file in
+            paths.contains { FilesystemManager.isPath(file.path, atOrInside: URL(filePath: $0)) }
+        }) {
+            inspectorModel.edit(inspectedFiles)
+        }
+    }
+
     override func viewWillAppear() {
         super.viewWillAppear()
         // The split view restores its last layout, which could leave the inspector open with nothing to edit

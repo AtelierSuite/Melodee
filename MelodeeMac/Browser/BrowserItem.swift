@@ -59,7 +59,7 @@ struct BrowserItem: Sendable {
         }.value
     }
 
-    nonisolated private static func item(for object: any FilesystemObject) -> BrowserItem? {
+    nonisolated static func item(for object: any FilesystemObject) -> BrowserItem? {
         let url = URL(filePath: object.path)
         let values = try? url.resourceValues(forKeys: [.fileSizeKey, .localizedTypeDescriptionKey])
         if object is FSDirectory {

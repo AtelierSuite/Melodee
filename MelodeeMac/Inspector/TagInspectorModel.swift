@@ -61,6 +61,11 @@ final class TagInspectorModel {
         isDirty && !isLoading && !isSaving && tag.hasValidNumbersAllowingTokens && loadedFiles == files
     }
 
+    /// Whether the file, or a file inside the folder, has edits that were not written yet.
+    func hasUnsavedEdits(at url: URL) -> Bool {
+        (isDirty || isSaving) && loadedFiles.contains { FilesystemManager.isPath($0.path, atOrInside: url) }
+    }
+
     func edit(_ newFiles: [FSFile]) {
         loadTask?.cancel()
         files = newFiles
@@ -79,7 +84,8 @@ final class TagInspectorModel {
     func save() {
         guard canSave else { return }
         let savingFiles = files
-        let savingTag = tag
+        // Only what was edited, so changes made elsewhere since the tags were read are kept
+        let savingTag = tag.changes(from: loadedTag)
         let albumArtRemoved = isAlbumArtRemoved
         let savingProperties = extendedFields != loadedExtendedFields ? extendedPropertyChanges() : [:]
         isSaving = true
@@ -238,6 +244,30 @@ final class TagInspectorModel {
         guard isDirty != wasDirty else { return }
         wasDirty = isDirty
         onDirtyChange?(isDirty)
+    }
+}
+
+extension Tag {
+
+    /// Only the values that differ from `original`, leaving the others unchanged when writing.
+    func changes(from original: Tag) -> Tag {
+        let textFields: [WritableKeyPath<Tag, String?>] = [
+            \.title, \.artist, \.album, \.albumArtist, \.year, \.track, \.trackTotal, \.genre, \.composer,
+            \.discNumber, \.discTotal, \.grouping, \.bpm, \.comment, \.lyrics, \.titleSortOrder, \.artistSortOrder,
+            \.albumSortOrder, \.albumArtistSortOrder, \.composerSortOrder, \.conductor, \.publisher, \.copyright,
+            \.encodedBy
+        ]
+        var changes = self
+        for field in textFields where self[keyPath: field] == original[keyPath: field] {
+            changes[keyPath: field] = nil
+        }
+        if isCompilation == original.isCompilation {
+            changes.isCompilation = nil
+        }
+        if albumArt == original.albumArt {
+            changes.albumArt = nil
+        }
+        return changes
     }
 }
 

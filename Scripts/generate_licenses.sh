@@ -5,6 +5,12 @@ RESOLVED="${SRCROOT}/Melodee.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/
 CHECKOUTS="${BUILD_DIR%Build/*}SourcePackages/checkouts"
 OUTPUT="${1:-${SRCROOT}/Melodee/Licenses.plist}"
 
+# Package.resolved covers both apps, so packages the app doesn't link are left out by name
+case "$OUTPUT" in
+    */MelodeeMac/*) UNUSED=" injectableloggers swift-asn1 swift-atomics swift-collections swift-nio variableblurview zoomy " ;;
+    *) UNUSED=" swift-asn1 swift-atomics swift-collections swift-crypto swift-log swift-nio swift-sdk swift-system yams " ;;
+esac
+
 mkdir -p "$(dirname "$OUTPUT")"
 
 echo '{}' | plutil -convert xml1 -o "$OUTPUT" -
@@ -50,6 +56,7 @@ for ((i = 0; i < PIN_COUNT; i++)); do
 
     ACTUAL_DIR=""
     NAME_LOWER=$(printf '%s' "$NAME" | tr '[:upper:]' '[:lower:]')
+    case "$UNUSED" in *" $NAME_LOWER "*) continue ;; esac
     for entry in "$CHECKOUTS"/*; do
         [ -d "$entry" ] || continue
         BASE=$(basename "$entry")
@@ -84,9 +91,16 @@ for ((i = 0; i < PIN_COUNT; i++)); do
         continue
     fi
 
+    # The Apache License asks for the notices to be included too
+    while IFS= read -r path; do
+        LICENSE_PATHS+=("$path")
+    done < <(find "$CHECKOUTS/$ACTUAL_DIR" -maxdepth 1 -type f -iname 'NOTICE*' | sort)
+
+    DISPLAY_NAME=$ACTUAL_DIR
+    [ "$NAME_LOWER" = "swift-sdk" ] && DISPLAY_NAME="MCP Swift SDK"
     SORT_KEY=$(printf '%s' "$ACTUAL_DIR" | tr '[:upper:]' '[:lower:]')
     JOINED_PATHS=$(IFS='|'; printf '%s' "${LICENSE_PATHS[*]}")
-    printf '%s\t%s\t%s\n' "$SORT_KEY" "$ACTUAL_DIR" "$JOINED_PATHS" >> "$ENTRIES_TSV"
+    printf '%s\t%s\t%s\n' "$SORT_KEY" "$DISPLAY_NAME" "$JOINED_PATHS" >> "$ENTRIES_TSV"
 done
 
 SORTED_TSV=$(mktemp)

@@ -85,49 +85,55 @@ enum MediaTrimmer {
             try await Audioglot.trim(source.url, from: range.lowerBound, to: range.upperBound,
                                      outputURL: trimmedURL, progress: progress)
         }
-        // Tags come from the file as it is now, so edits made after an earlier trim are kept
-        await copyTags(from: fileURL, to: trimmedURL)
+        try await Task.detached(priority: .userInitiated) {
+            try FileLock.withLock(fileURL) {
+                // Tags come from the file as it is now, so edits made after an earlier trim are kept
+                copyTags(from: fileURL, to: trimmedURL)
 
-        let manager = FileManager.default
-        let backupURL = TrimBackups.backupURL(for: fileURL)
-        if TrimBackups.hasBackup(for: fileURL) {
-            // Trimmed before: the original stays, and only the trimmed file is replaced
-            _ = try manager.replaceItemAt(fileURL, withItemAt: trimmedURL)
-        } else {
-            try manager.moveItem(at: fileURL, to: backupURL)
-            do {
-                try manager.moveItem(at: trimmedURL, to: fileURL)
-            } catch {
-                try? manager.moveItem(at: backupURL, to: fileURL)
-                throw error
+                let manager = FileManager.default
+                let backupURL = TrimBackups.backupURL(for: fileURL)
+                if TrimBackups.hasBackup(for: fileURL) {
+                    // Trimmed before: the original stays, and only the trimmed file is replaced
+                    _ = try manager.replaceItemAt(fileURL, withItemAt: trimmedURL)
+                } else {
+                    try manager.moveItem(at: fileURL, to: backupURL)
+                    do {
+                        try manager.moveItem(at: trimmedURL, to: fileURL)
+                    } catch {
+                        try? manager.moveItem(at: backupURL, to: fileURL)
+                        throw error
+                    }
+                }
+                TrimBackups.recordTrim(of: fileURL, range: range)
             }
-        }
-        TrimBackups.recordTrim(of: fileURL, range: range)
+        }.value
     }
 
     /// Puts the original back in place of the trimmed file.
     static func restoreOriginal(of file: FSFile) throws {
         let fileURL = URL(filePath: file.path)
         guard TrimBackups.hasBackup(for: fileURL) else { throw MediaTrimmerError.noOriginal }
-        let backupURL = try downloadedBackupURL(for: fileURL)
-        let manager = FileManager.default
-        // Put back a copy made under the file's own name, as a trim does, rather than moving the hidden original
-        // into place. Files tracks items by identity, and keeps hiding the original after it's renamed back.
-        let workDirectory = try manager.url(for: .itemReplacementDirectory, in: .userDomainMask,
-                                            appropriateFor: fileURL, create: true)
-        defer { try? manager.removeItem(at: workDirectory) }
-        var restoredURL = workDirectory.appending(path: fileURL.lastPathComponent)
-        try manager.copyItem(at: backupURL, to: restoredURL)
-        removexattr(restoredURL.path, TrimBackups.rangeAttribute, 0)
-        var resourceValues = URLResourceValues()
-        resourceValues.isHidden = false
-        try? restoredURL.setResourceValues(resourceValues)
-        if manager.fileExists(atPath: fileURL.path(percentEncoded: false)) {
-            _ = try manager.replaceItemAt(fileURL, withItemAt: restoredURL)
-        } else {
-            try manager.moveItem(at: restoredURL, to: fileURL)
+        try FileLock.withLock(fileURL) {
+            let backupURL = try downloadedBackupURL(for: fileURL)
+            let manager = FileManager.default
+            // Put back a copy made under the file's own name, as a trim does, rather than moving the hidden original
+            // into place. Files tracks items by identity, and keeps hiding the original after it's renamed back.
+            let workDirectory = try manager.url(for: .itemReplacementDirectory, in: .userDomainMask,
+                                                appropriateFor: fileURL, create: true)
+            defer { try? manager.removeItem(at: workDirectory) }
+            var restoredURL = workDirectory.appending(path: fileURL.lastPathComponent)
+            try manager.copyItem(at: backupURL, to: restoredURL)
+            removexattr(restoredURL.path, TrimBackups.rangeAttribute, 0)
+            var resourceValues = URLResourceValues()
+            resourceValues.isHidden = false
+            try? restoredURL.setResourceValues(resourceValues)
+            if manager.fileExists(atPath: fileURL.path(percentEncoded: false)) {
+                _ = try manager.replaceItemAt(fileURL, withItemAt: restoredURL)
+            } else {
+                try manager.moveItem(at: restoredURL, to: fileURL)
+            }
+            TrimBackups.deleteBackup(for: fileURL)
         }
-        TrimBackups.deleteBackup(for: fileURL)
     }
 
     /// The original's URL, starting a download and throwing if iCloud Drive has evicted it.
@@ -141,23 +147,21 @@ enum MediaTrimmer {
 
     /// Gives the trimmed file exactly the tags and artwork of `sourceURL`. Encoders and exports add or carry
     /// over tags of their own, so those are removed rather than left mixed in.
-    static func copyTags(from sourceURL: URL, to destinationURL: URL) async {
-        await Task.detached(priority: .userInitiated) {
-            guard TagLibFile.supportedExtensions().contains(destinationURL.pathExtension.lowercased()),
-                  let source = TagLibFile(path: sourceURL.path(percentEncoded: false)),
-                  let destination = TagLibFile(path: destinationURL.path(percentEncoded: false)) else { return }
-            // Gapless playback info describes the trimmed audio itself, so the trimmed file keeps its own
-            let sourceProperties = source.properties.filter { !MediaTrimmerTags.keptFromTrim.contains($0.key) }
-            for key in destination.properties.keys
-            where sourceProperties[key] == nil && !MediaTrimmerTags.keptFromTrim.contains(key) {
-                destination.setValues(nil, forProperty: key)
-            }
-            for (key, values) in sourceProperties {
-                destination.setValues(values, forProperty: key)
-            }
-            destination.setFrontCover(source.frontCover)
-            _ = destination.save()
-        }.value
+    static func copyTags(from sourceURL: URL, to destinationURL: URL) {
+        guard TagLibFile.supportedExtensions().contains(destinationURL.pathExtension.lowercased()),
+              let source = TagLibFile(path: sourceURL.path(percentEncoded: false)),
+              let destination = TagLibFile(path: destinationURL.path(percentEncoded: false)) else { return }
+        // Gapless playback info describes the trimmed audio itself, so the trimmed file keeps its own
+        let sourceProperties = source.properties.filter { !MediaTrimmerTags.keptFromTrim.contains($0.key) }
+        for key in destination.properties.keys
+        where sourceProperties[key] == nil && !MediaTrimmerTags.keptFromTrim.contains(key) {
+            destination.setValues(nil, forProperty: key)
+        }
+        for (key, values) in sourceProperties {
+            destination.setValues(values, forProperty: key)
+        }
+        destination.setFrontCover(source.frontCover)
+        _ = destination.save()
     }
 }
 
