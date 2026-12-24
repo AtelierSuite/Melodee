@@ -157,7 +157,7 @@ extension MCPToolHandler {
                 "folder_id": string("Folder or location to move them to.")
              ], required: ["item_ids", "folder_id"]),
         tool(.trashItems, "Move to Trash", .destroys,
-             "Move files and folders to the Trash, where the user can put them back.",
+             "Move files and folders to the Trash. Finder can't put them back itself, so the user has to drag them out.",
              ["item_ids": strings("IDs of the files and folders. Up to 200.")], required: ["item_ids"])
     ]
 
