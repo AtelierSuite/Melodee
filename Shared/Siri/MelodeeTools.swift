@@ -346,11 +346,7 @@ struct UpdateTrackTagsIntent {
             throw MelodeeSiriError.fileNotTaggable(file.title)
         }
 
-        let existing = await Task.detached(priority: .userInitiated) {
-            TagSnapshot.read(paths: [fsFile.path]).map { Tag(from: $0) } ?? Tag()
-        }.value
-
-        var updated = existing
+        var updated = Tag()
         if let title = changes.title { updated.title = title }
         if let artist = changes.artist { updated.artist = artist }
         if let album = changes.album { updated.album = album }
