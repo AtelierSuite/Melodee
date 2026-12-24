@@ -6,12 +6,13 @@ enum FileLock {
 
     private static let condition = NSCondition()
     nonisolated(unsafe) private static var lockedPaths = Set<String>()
+    nonisolated(unsafe) private static var isClosed = false
 
     /// - Important: Can't be nested for the same file, and `body` must not wait for the main thread.
     nonisolated static func withLock<T>(_ url: URL, _ body: () throws -> T) rethrows -> T {
         let path = FilesystemManager.lockPath(for: url)
         condition.lock()
-        while lockedPaths.contains(where: { overlaps($0, path) }) {
+        while isClosed || lockedPaths.contains(where: { overlaps($0, path) }) {
             condition.wait()
         }
         lockedPaths.insert(path)
@@ -23,6 +24,16 @@ enum FileLock {
             condition.unlock()
         }
         return try body()
+    }
+
+    /// Waits for changes in progress and holds back new ones, as quitting partway through a write damages the file.
+    nonisolated static func close() {
+        condition.lock()
+        isClosed = true
+        while !lockedPaths.isEmpty {
+            condition.wait()
+        }
+        condition.unlock()
     }
 
     nonisolated private static func overlaps(_ first: String, _ second: String) -> Bool {
