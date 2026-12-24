@@ -341,12 +341,14 @@ class FilesystemManager {
             guard parentPath != folderPath, folderPath != path, !folderPath.hasPrefix(path + "/") else { continue }
             let destination = uniqueDestination(for: url, in: folderURL)
             do {
-                try FileManager.default.moveItem(at: url, to: destination)
-                movedPaths[path] = destination.path(percentEncoded: false)
-                // Folders take their files' originals with them, but a file's original sits beside it
-                if !url.hasDirectoryPath {
-                    TrimBackups.moveBackup(from: path, to: destination.path(percentEncoded: false))
+                try FileLock.withLock(url) {
+                    try FileManager.default.moveItem(at: url, to: destination)
+                    // Folders take their files' originals with them, but a file's original sits beside it
+                    if !url.hasDirectoryPath {
+                        TrimBackups.moveBackup(from: path, to: destination.path(percentEncoded: false))
+                    }
                 }
+                movedPaths[path] = destination.path(percentEncoded: false)
             } catch {
                 failures.append(error)
             }
@@ -390,6 +392,11 @@ class FilesystemManager {
             path = String(path.dropLast())
         }
         return path
+    }
+
+    /// The same for every spelling of a path, whether through a link or in another case.
+    nonisolated static func lockPath(for url: URL) -> String {
+        normalizedPath(url.resolvingSymlinksInPath().path(percentEncoded: false)).lowercased()
     }
 
     func delete(_ file: any FilesystemObject) {

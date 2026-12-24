@@ -172,7 +172,9 @@ struct OnlineReleaseDetailView: View {
         }
         let allApplied = await Task.detached(priority: .userInitiated) {
             pairs.map { path, track in
-                detail.apply(track, fields: fields, albumArt: artwork, toFileAt: path)
+                FileLock.withLock(URL(filePath: path)) {
+                    detail.apply(track, fields: fields, albumArt: artwork, toFileAt: path)
+                }
             }
             .allSatisfy { $0 }
         }.value
