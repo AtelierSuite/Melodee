@@ -8,7 +8,7 @@ import SFBAudioEngine
 
 extension MacPlayer {
 
-    /// Sets the gain for an audio file before it plays, and measures the audio files queued after it ahead of time.
+    /// Sets the gain for a file before it plays, and measures the audio files queued after it ahead of time.
     func prepareLevelVolume(for file: FSFile, at index: Int) {
         let upcoming = queue.dropFirst(index + 1)
             .filter { $0.type != .video }

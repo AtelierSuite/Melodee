@@ -51,7 +51,7 @@ final class ExtendedVideoPlayer: NSObject {
     var onTextTracksChanged: (([TextTrack]) -> Void)?
 
     /// The VLC instance every player and the parser run on.
-    nonisolated(unsafe) private static let library: VLCLibrary = {
+    nonisolated(unsafe) static let library: VLCLibrary = {
         #if canImport(UIKit)
         return VLCLibrary.shared()
         #else
@@ -140,6 +140,7 @@ final class ExtendedVideoPlayer: NSObject {
         // Deinterlace the streams VLC detects as interlaced, as desktop VLC does
         player.setDeinterlace(.auto, withFilter: "yadif2x")
         self.player = player
+        applyEqualizer()
         hasReportedVideoSize = false
         hasStartedPlaying = false
         isStopRequested = false
@@ -186,6 +187,44 @@ final class ExtendedVideoPlayer: NSObject {
     var volume: Float = 1.0 {
         didSet {
             applyVolume()
+        }
+    }
+
+    /// The equalizer's bands, or `nil` while it's off.
+    var equalizerBands: [EQBand]? {
+        didSet {
+            guard equalizerBands != oldValue else { return }
+            equalizerGains = equalizerBands.map(EQGraphicFit.gains(for:))
+            applyEqualizer()
+        }
+    }
+    private var equalizerGains: [Double]?
+
+    /// The gain Level Volume adds, in decibels.
+    var levelGain: Float = 0.0 {
+        didSet {
+            guard levelGain != oldValue else { return }
+            applyEqualizer()
+        }
+    }
+
+    /// The preamp that leaves the volume unchanged, as VLC's equalizer plays at a quarter of full scale.
+    private static let unityPreamp: Float = 12.04
+    /// The most `levelGain` can raise the volume, as VLC's preamp stops at 20 dB.
+    static let maximumLevelGain: Float = 20.0 - unityPreamp
+
+    private func applyEqualizer() {
+        guard let player, player.equalizer != nil || equalizerGains != nil || levelGain != 0.0 else { return }
+        let equalizer = player.equalizer ?? VLCAudioEqualizer()
+        equalizer.preAmplification = Self.unityPreamp + min(levelGain, Self.maximumLevelGain)
+        for (index, band) in equalizer.bands.enumerated() {
+            let gain = Float(equalizerGains?[index] ?? 0.0)
+            if band.amplification != gain {
+                band.amplification = gain
+            }
+        }
+        if player.equalizer == nil {
+            player.equalizer = equalizer
         }
     }
 

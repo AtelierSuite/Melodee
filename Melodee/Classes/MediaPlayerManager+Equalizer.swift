@@ -4,6 +4,7 @@ extension MediaPlayerManager {
 
     func applyEqualizer(bands: [EQBand], isEnabled: Bool) {
         equalizer.bypass = !isEnabled
+        extendedVideoPlayer.equalizerBands = isEnabled ? bands : nil
         for (parameters, band) in zip(equalizer.bands, bands) {
             parameters.filterType = switch band.kind {
             case .lowCut: .highPass
