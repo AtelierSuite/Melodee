@@ -13,6 +13,9 @@ extension MacPlayer {
         subtitleController.onChange = { [weak self] in
             self?.notifyChange()
         }
+        levelVolume.onGainChanged = { [weak self] gain in
+            self?.extendedVideoPlayer.levelGain = gain
+        }
         extendedVideoPlayer.onFinished = { [weak self] in
             MainActor.assumeIsolated {
                 guard let self, self.isPlayingVideo else { return }

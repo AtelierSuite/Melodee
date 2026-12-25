@@ -187,7 +187,9 @@ class MediaPlayerManager: NSObject, AudioPlayer.Delegate {
         applyEqualizer(bands: EQBand.saved,
                        isEnabled: UserDefaults.standard.bool(forKey: NPEqualizerSheet.isEnabledKey))
         applyOutputVolume()
+        nonisolated(unsafe) let extended = extendedVideoPlayer
         MainActor.assumeIsolated {
+            managerRef.levelVolume.onGainChanged = { extended.levelGain = $0 }
             managerRef.playbackActivity.onAction = { [weak managerRef] action in
                 managerRef?.performPlaybackActivityAction(action)
             }
@@ -583,7 +585,7 @@ class MediaPlayerManager: NSObject, AudioPlayer.Delegate {
         videoAspectRatio = nil
     }
 
-    /// Sets the gain for an audio file before it plays, and measures the audio files queued after it ahead of time.
+    /// Sets the gain for a file before it plays, and measures the audio files queued after it ahead of time.
     private func prepareLevelVolume(for file: FSFile) {
         let index = currentlyPlayingIndex()
         let upcoming = queue.dropFirst(index + 1)

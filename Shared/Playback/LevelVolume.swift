@@ -40,8 +40,6 @@ final class LevelVolume {
 
     enum Status: Equatable {
         case idle
-        /// Videos aren't adjusted.
-        case video
         /// The track hasn't been measured, and won't be while the setting is off.
         case notMeasured
         case measuring
@@ -56,6 +54,9 @@ final class LevelVolume {
         /// The gain that brings the track to the target, in dB.
         let gain: Float
     }
+
+    /// Passes on the gain being applied, for video, which doesn't play through `unit`.
+    @ObservationIgnored var onGainChanged: ((Float) -> Void)?
 
     @ObservationIgnored private var currentURL: URL?
     @ObservationIgnored private var upcomingURLs: [URL] = []
@@ -112,7 +113,7 @@ final class LevelVolume {
 
     /// Sets the gain for a track about to play, then measures it and the tracks after it if they haven't been yet.
     func trackWillPlay(_ url: URL?, isVideo: Bool = false, upcoming: [URL] = []) {
-        currentURL = isVideo ? nil : url
+        currentURL = url
         self.isVideo = isVideo
         upcomingURLs = Array(upcoming.prefix(2))
         refresh()
@@ -122,12 +123,12 @@ final class LevelVolume {
         analysisTask?.cancel()
         analysisTask = nil
         guard let url = currentURL else {
-            status = isVideo ? .video : .idle
+            status = .idle
             setGain(0.0, ramp: ramp)
             return
         }
         if let analysis = cachedAnalysis(for: url) {
-            let measurement = Self.measurement(for: analysis)
+            let measurement = measurement(for: analysis)
             status = measurement.map { .measured($0) } ?? .silent
             setGain(isOn ? measurement?.gain ?? 0.0 : 0.0, ramp: ramp)
             if isOn {
@@ -144,10 +145,10 @@ final class LevelVolume {
         }
         status = .measuring
         analysisTask = Task { [upcomingURLs] in
-            let analysis = await self.analysis(for: url)
+            let analysis = await self.analysis(for: url, isVideo: self.isVideo)
             guard !Task.isCancelled, self.currentURL == url else { return }
             if let analysis {
-                let measurement = Self.measurement(for: analysis)
+                let measurement = self.measurement(for: analysis)
                 self.status = measurement.map { .measured($0) } ?? .silent
                 self.setGain(measurement?.gain ?? 0.0, ramp: Self.ramp)
             } else {
@@ -163,13 +164,14 @@ final class LevelVolume {
         }
     }
 
-    private static func measurement(for analysis: Analysis) -> Measurement? {
+    private func measurement(for analysis: Analysis) -> Measurement? {
         guard analysis.peak > 0 else { return nil }
         // Analysis gives the gain that brings a track to -18 LUFS
         let loudness = -18.0 - analysis.gain
         // Never raise the loudest sample past full scale, where it would clip
-        let gain = min(analysis.gain + targetOffset, -20.0 * log10(analysis.peak))
-        return Measurement(loudness: loudness, gain: min(max(gain, gainRange.lowerBound), gainRange.upperBound))
+        let gain = min(analysis.gain + Self.targetOffset, -20.0 * log10(analysis.peak))
+        let maximum = isVideo ? ExtendedVideoPlayer.maximumLevelGain : Self.gainRange.upperBound
+        return Measurement(loudness: loudness, gain: min(max(gain, Self.gainRange.lowerBound), maximum))
     }
 
     private func setGain(_ gain: Float, ramp: Duration) {
@@ -181,6 +183,7 @@ final class LevelVolume {
             unit.globalGain = gain
             unit.bypass = gain == 0.0
             appliedGain = gain
+            onGainChanged?(gain)
             return
         }
         unit.bypass = false
@@ -191,6 +194,7 @@ final class LevelVolume {
                 guard !Task.isCancelled else { return }
                 unit.globalGain = start + (gain - start) * Float(step) / Float(steps)
                 self.appliedGain = unit.globalGain
+                self.onGainChanged?(unit.globalGain)
             }
             unit.bypass = gain == 0.0
         }
@@ -198,22 +202,46 @@ final class LevelVolume {
 
     // MARK: Analysis
 
-    private func analysis(for url: URL) async -> Analysis? {
+    private func analysis(for url: URL, isVideo: Bool = false) async -> Analysis? {
         guard let key = Self.cacheKey(for: url) else { return nil }
         if let analysis = cache[key] { return analysis }
-        if let task = analyses[key] { return await task.value }
-        let task = Task.detached(priority: .utility) { () -> Analysis? in
-            guard let replayGain = try? ReplayGainAnalyzer.analyzeTrack(url) else { return nil }
-            return Analysis(gain: replayGain.gain, peak: replayGain.peak)
+        let analysis: Analysis?
+        if isVideo {
+            analysis = await Self.measureVideo(url)
+        } else if let task = analyses[key] {
+            return await task.value
+        } else {
+            let task = Task.detached(priority: .utility) { Self.measure(url) }
+            analyses[key] = task
+            analysis = await task.value
+            analyses[key] = nil
         }
-        analyses[key] = task
-        let analysis = await task.value
-        analyses[key] = nil
         if let analysis {
             cache[key] = analysis
             saveCache()
         }
         return analysis
+    }
+
+    nonisolated private static func measure(_ url: URL) -> Analysis? {
+        guard let replayGain = try? ReplayGainAnalyzer.analyzeTrack(url) else { return nil }
+        return Analysis(gain: replayGain.gain, peak: replayGain.peak)
+    }
+
+    /// Free space needed to measure a video, as the audio of a long one can take over a gigabyte.
+    private static let minimumFreeSpace: Int64 = 4_000_000_000
+
+    private static func measureVideo(_ url: URL) async -> Analysis? {
+        let folder = URL.temporaryDirectory.appending(path: "LevelVolume-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let values = try? URL.temporaryDirectory.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey])
+        guard let freeSpace = values?.volumeAvailableCapacityForImportantUsage, freeSpace > minimumFreeSpace,
+              (try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)) != nil else {
+            return nil
+        }
+        let audioURL = folder.appending(path: "audio.flac")
+        guard await VideoAudioExtractor.extract(from: url, to: audioURL), !Task.isCancelled else { return nil }
+        return await Task.detached(priority: .utility) { measure(audioURL) }.value
     }
 
     private func cachedAnalysis(for url: URL) -> Analysis? {

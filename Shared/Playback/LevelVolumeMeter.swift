@@ -53,8 +53,6 @@ struct LevelVolumeMeter: View {
         switch levelVolume.status {
         case .idle:
             String(localized: "LevelVolume.Idle")
-        case .video:
-            String(localized: "LevelVolume.Video")
         case .notMeasured:
             levelVolume.isOn ? String(localized: "LevelVolume.CouldNotMeasure") : nil
         case .measuring:
