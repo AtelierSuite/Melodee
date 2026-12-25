@@ -173,22 +173,24 @@ struct NPControllerSection: View {
                                 }
                             }
                             Spacer(minLength: 0.0)
-                            NPSubtitleOverlayButton(
-                                size: .regular,
-                                controls: controls,
-                                onOpenEditor: onEditSubtitles.map { openEditor in
-                                    {
-                                        controls.hide()
-                                        openEditor()
+                            HStack(alignment: .top, spacing: NPVideoOverlayButton.groupSpacing) {
+                                NPSubtitleOverlayButton(
+                                    size: .regular,
+                                    controls: controls,
+                                    onOpenEditor: onEditSubtitles.map { openEditor in
+                                        {
+                                            controls.hide()
+                                            openEditor()
+                                        }
                                     }
+                                )
+                                NPVideoOverlayButton(
+                                    systemImage: "arrow.up.left.and.arrow.down.right",
+                                    accessibilityLabel: String(localized: "NowPlaying.EnterFullScreen")
+                                ) {
+                                    controls.hide()
+                                    Self.setVideoFullScreen(true, $isVideoFullScreen, mediaPlayer: mediaPlayer)
                                 }
-                            )
-                            NPVideoOverlayButton(
-                                systemImage: "arrow.up.left.and.arrow.down.right",
-                                accessibilityLabel: String(localized: "NowPlaying.EnterFullScreen")
-                            ) {
-                                controls.hide()
-                                Self.setVideoFullScreen(true, $isVideoFullScreen, mediaPlayer: mediaPlayer)
                             }
                         }
                         .frame(maxHeight: .infinity, alignment: .top)

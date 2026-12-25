@@ -107,6 +107,9 @@ struct NPVideoOverlayButton: View {
         }
     }
 
+    /// Overlaps the padding of neighboring buttons, leaving 10 points between them.
+    static let groupSpacing: CGFloat = -10.0
+
     let systemImage: String
     let accessibilityLabel: String
     var size: Size = .regular

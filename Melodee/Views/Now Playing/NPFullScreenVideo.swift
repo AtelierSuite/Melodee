@@ -82,13 +82,15 @@ struct NPFullScreenVideo: View {
                                 close()
                             }
                             Spacer(minLength: 0.0)
-                            NPSubtitleOverlayButton(size: .navigationBar, controls: controls)
-                            if mediaPlayer.supportsVideoPictureInPicture {
-                                NPVideoOverlayButton(systemImage: "pip.enter",
-                                                     accessibilityLabel: String(localized: "NowPlaying.PictureInPicture"),
-                                                     size: .navigationBar) {
-                                    mediaPlayer.startVideoPictureInPicture()
-                                    close()
+                            HStack(alignment: .top, spacing: NPVideoOverlayButton.groupSpacing) {
+                                NPSubtitleOverlayButton(size: .navigationBar, controls: controls)
+                                if mediaPlayer.supportsVideoPictureInPicture {
+                                    NPVideoOverlayButton(systemImage: "pip.enter",
+                                                         accessibilityLabel: String(localized: "NowPlaying.PictureInPicture"),
+                                                         size: .navigationBar) {
+                                        mediaPlayer.startVideoPictureInPicture()
+                                        close()
+                                    }
                                 }
                             }
                         }
