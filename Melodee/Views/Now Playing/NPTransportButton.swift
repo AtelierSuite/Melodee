@@ -48,13 +48,11 @@ struct NPTransportButton: View {
 /// A plain button style that reports when the button has been held down for a moment, and when it is let go.
 struct HoldableButtonStyle: ButtonStyle {
 
-    var holdDuration: Duration = .milliseconds(400)
     let onPress: () -> Void
     let onHoldChanged: (Bool) -> Void
 
     func makeBody(configuration: Configuration) -> some View {
         HoldableButtonBody(configuration: configuration,
-                           holdDuration: holdDuration,
                            onPress: onPress,
                            onHoldChanged: onHoldChanged)
     }
@@ -62,10 +60,11 @@ struct HoldableButtonStyle: ButtonStyle {
 
 private struct HoldableButtonBody: View {
 
+    private static let holdDuration: Duration = .milliseconds(400)
+
     @Environment(\.isEnabled) private var isEnabled
 
     let configuration: ButtonStyleConfiguration
-    let holdDuration: Duration
     let onPress: () -> Void
     let onHoldChanged: (Bool) -> Void
 
@@ -78,7 +77,7 @@ private struct HoldableButtonBody: View {
             .task(id: configuration.isPressed) {
                 if configuration.isPressed {
                     onPress()
-                    try? await Task.sleep(for: holdDuration)
+                    try? await Task.sleep(for: Self.holdDuration)
                     guard !Task.isCancelled, !isHolding else { return }
                     isHolding = true
                     onHoldChanged(true)

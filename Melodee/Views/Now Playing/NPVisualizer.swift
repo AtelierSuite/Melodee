@@ -26,7 +26,7 @@ struct NPVisualizer: View {
 
     var body: some View {
         let isPlaying = !mediaPlayer.isPaused
-        let colors = barColors
+        let colors = NPVisualizerStyle.barColors(for: palette)
         let style = style
         let history = history
         TimelineView(.animation(paused: !shouldAnalyse)) { timeline in
@@ -151,15 +151,6 @@ struct NPVisualizer: View {
 
     private var paletteKey: String {
         "\(mediaPlayer.currentlyPlayingID)|\(mediaPlayer.metadataRefreshTrigger)"
-    }
-
-    /// The bottom and top colors of the bars: the artwork's most prominent colors, or the accent color.
-    private var barColors: NPVisualizerStyle.Colors {
-        switch palette.count {
-        case 0: (Color.accentColor, Color.accentColor.mix(with: .white, by: 0.4))
-        case 1: (palette[0], palette[0].mix(with: .white, by: 0.4))
-        default: (palette[0], palette[1])
-        }
     }
 
     private func updatePalette() async {

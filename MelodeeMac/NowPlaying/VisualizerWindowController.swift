@@ -70,7 +70,6 @@ final class VisualizerWindowController: NSWindowController, NSWindowDelegate {
             model.artwork = metadata?.artwork
         }
         model.isPlaying = player.isPlaying
-        model.isPlayingVideo = player.isPlayingVideo
     }
 
     // MARK: - NSWindowDelegate

@@ -15,13 +15,8 @@ final class VisualizerModel {
     var title: String = ""
     var subtitle: String = ""
     var isPlaying: Bool = false
-    /// Videos play outside the audio engine, so there's nothing to analyse while one plays.
-    var isPlayingVideo: Bool = false
-    /// Whether the window is on screen.
     var isShown: Bool = false
-    /// Whether the visualizer is showing instead of the artwork.
     var showsVisualizer: Bool = false
-    /// Whether the visualizer is showing every style to choose from.
     var isChoosingStyle: Bool = false
 }
 
@@ -39,7 +34,7 @@ struct VisualizerView: View {
     private let player = MacServices.shared.player
 
     private var shouldAnalyse: Bool {
-        model.isShown && model.showsVisualizer && !model.isPlayingVideo
+        model.isShown && model.showsVisualizer
     }
 
     private var artworkImage: Image {
@@ -132,7 +127,7 @@ struct VisualizerView: View {
 
     private var visualizer: some View {
         let isPlaying = model.isPlaying
-        let colors = barColors
+        let colors = NPVisualizerStyle.barColors(for: palette)
         let style = style
         let history = history
         return TimelineView(.animation(paused: !shouldAnalyse)) { timeline in
@@ -191,15 +186,6 @@ struct VisualizerView: View {
 
     // MARK: Colors
 
-    /// The bottom and top colors of the bars: the artwork's most prominent colors, or the accent color.
-    private var barColors: NPVisualizerStyle.Colors {
-        switch palette.count {
-        case 0: (Color.accentColor, Color.accentColor.mix(with: .white, by: 0.4))
-        case 1: (palette[0], palette[0].mix(with: .white, by: 0.4))
-        default: (palette[0], palette[1])
-        }
-    }
-
     private func updatePalette() async {
         guard let cgImage = model.artwork?.cgImage(forProposedRect: nil, context: nil, hints: nil) else {
             withAnimation { palette = [] }
@@ -222,22 +208,5 @@ struct VisualizerView: View {
         } else {
             player.stopSpectrumAnalysis()
         }
-    }
-}
-
-/// A round glass button floating over the artwork, which fades out while the mouse rests.
-private struct OverlayButtonStyle: ViewModifier {
-
-    let isVisible: Bool
-
-    func body(content: Content) -> some View {
-        content
-            .buttonStyle(.glass(.clear))
-            .buttonBorderShape(.circle)
-            .controlSize(.large)
-            .foregroundStyle(.white)
-            .padding(20.0)
-            .opacity(isVisible ? 1.0 : 0.0)
-            .allowsHitTesting(isVisible)
     }
 }

@@ -21,6 +21,15 @@ enum NPVisualizerStyle: String, CaseIterable, Identifiable {
 
     typealias Colors = (bottom: Color, top: Color)
 
+    /// The bottom and top colors of the bars: the artwork's most prominent colors, or the accent color.
+    static func barColors(for palette: [Color]) -> Colors {
+        switch palette.count {
+        case 0: (Color.accentColor, Color.accentColor.mix(with: .white, by: 0.4))
+        case 1: (palette[0], palette[0].mix(with: .white, by: 0.4))
+        default: (palette[0], palette[1])
+        }
+    }
+
     var id: String { rawValue }
 
     /// The style's name in English, which also names its icon in the asset catalog.

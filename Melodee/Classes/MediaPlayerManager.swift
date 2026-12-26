@@ -489,11 +489,9 @@ class MediaPlayerManager: NSObject, AudioPlayer.Delegate {
         playTimeTrackedFile = nil
         cancelScrubbing()
         let startTime = startTime(for: file, at: position)
-        // Stop any playback that is in progress
         audioPlayer.stop()
         extendedVideoPlayer.pause()
         clearPendingResume()
-        // Queue and/or play new file
         let currentlyPlayingIndex = currentlyPlayingIndex()
         if addToQueue {
             queue.insert(file, at: currentlyPlayingIndex)
@@ -505,17 +503,24 @@ class MediaPlayerManager: NSObject, AudioPlayer.Delegate {
         } else {
             currentlyPlayingID = file.playbackQueueID
         }
-        // If the file is evicted from iCloud, download it first
         if file.isEvicted(), let downloadManager {
-            isPlaybackActive = true
-            isPaused = true
-            downloadManager.startDownload(for: file) { [weak self] in
-                self?.invalidateMetadataCache()
-                self?.loadAndPlay(file, from: startTime)
-            }
+            download(file, using: downloadManager, thenPlayFrom: startTime)
             return
         }
         loadAndPlay(file, from: startTime)
+    }
+
+    /// Plays the current file once it has downloaded, unless playback was stopped or moved on meanwhile.
+    private func download(_ file: FSFile, using downloadManager: FileDownloadManager,
+                          thenPlayFrom startTime: TimeInterval?) {
+        isPlaybackActive = true
+        isPaused = true
+        let queueID = currentlyPlayingID
+        downloadManager.startDownload(for: file) { [weak self] in
+            guard let self, currentlyPlayingID == queueID else { return }
+            invalidateMetadataCache()
+            loadAndPlay(file, from: startTime)
+        }
     }
 
     private func startTime(for file: FSFile, at position: StartPosition) -> TimeInterval? {
@@ -712,12 +717,7 @@ class MediaPlayerManager: NSObject, AudioPlayer.Delegate {
         let resumeTime = pendingResumeTime ?? startTime(for: file, at: .automatic)
         clearPendingResume()
         if file.isEvicted(), let downloadManager {
-            isPlaybackActive = true
-            isPaused = true
-            downloadManager.startDownload(for: file) { [weak self] in
-                self?.invalidateMetadataCache()
-                self?.loadAndPlay(file, from: resumeTime)
-            }
+            download(file, using: downloadManager, thenPlayFrom: resumeTime)
         } else {
             loadAndPlay(file, from: resumeTime)
         }
@@ -1044,7 +1044,6 @@ class MediaPlayerManager: NSObject, AudioPlayer.Delegate {
 
     @MainActor
     private func setNowPlayingOnMain() {
-        // Set remote command center command enable/disable
         let playing = isEnginePlaying()
         updateRemoteCommands()
         let albumArt = albumArt()
@@ -1056,10 +1055,9 @@ class MediaPlayerManager: NSObject, AudioPlayer.Delegate {
             updatePlaybackActivity(albumArt: albumArt)
             return
         }
-        // Set now playing info
         var nowPlayingInfo = [String: Any]()
         nowPlayingInfo[MPMediaItemPropertyTitle] = currentlyPlayingTitle() ?? ""
-        nowPlayingInfo[MPMediaItemPropertyArtist] = "Melodee"
+        nowPlayingInfo[MPMediaItemPropertyArtist] = currentlyPlayingArtistName() ?? ""
         // The artwork request handler is invoked by MPNowPlayingInfoCenter on its own
         // serial access queue. Build it from a nonisolated context so the closure is not
         // inferred as @MainActor — otherwise Swift's isolation check crashes the process
