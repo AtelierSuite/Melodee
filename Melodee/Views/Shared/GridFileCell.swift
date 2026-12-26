@@ -9,7 +9,7 @@ struct GridFileCell: View {
 
     var file: FSFile
     @State var thumbnail: UIImage?
-    @State var isThumbnailFetchCompleted: Bool = false
+    @State var fetchedThumbnailRevision: Int?
     @State var isEvicted: Bool = false
     @State var subtitle: String?
 
@@ -59,7 +59,7 @@ struct GridFileCell: View {
         .onChange(of: downloadManager.isDownloading(file)) { wasDownloading, isDownloading in
             // When a download finishes, refresh eviction state, subtitle and thumbnail
             if wasDownloading && !isDownloading {
-                isThumbnailFetchCompleted = false
+                fetchedThumbnailRevision = nil
                 Task { await loadFileMetadata() }
             }
         }
@@ -109,8 +109,8 @@ struct GridFileCell: View {
         let result = await FileSubtitleLoader.load(for: file)
         isEvicted = result.isEvicted
         subtitle = result.subtitle
-        if !result.isEvicted && !isThumbnailFetchCompleted {
-            isThumbnailFetchCompleted = true
+        if !result.isEvicted && fetchedThumbnailRevision != fileListRevision {
+            fetchedThumbnailRevision = fileListRevision
             if let thumbnail = await FileThumbnailLoader.thumbnail(
                 for: file,
                 size: GridCell.thumbnailSize,

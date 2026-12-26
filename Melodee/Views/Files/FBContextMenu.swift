@@ -1,4 +1,5 @@
 import Audioglot
+import Photos
 import SwiftUI
 import Videoglot
 
@@ -14,8 +15,6 @@ struct FBContextMenu: View {
 
     var body: some View {
         if let file = file as? FSFile {
-            // Context menu items for files
-            // File type specific actions
             if file.isPlayableMedia() {
                 Button {
                     mediaPlayer.requestPlay(file)
@@ -40,7 +39,7 @@ struct FBContextMenu: View {
             } else if file.type == .image {
                 if let image = UIImage(contentsOfFile: file.path) {
                     Button {
-                        UIImageWriteToSavedPhotosAlbum(image, nil, nil, nil)
+                        saveToPhotos(image)
                     } label: {
                         Label("Shared.SaveToPhotos", systemImage: "square.and.arrow.down")
                     }
@@ -54,7 +53,6 @@ struct FBContextMenu: View {
                 }
                 Divider()
             }
-            // Tag Editor menu items
             if file.isTaggableAudio() {
                 Button {
                     state.tagEditorPresentation = TagEditorPresentation(files: [file])
@@ -63,7 +61,6 @@ struct FBContextMenu: View {
                 }
                 Divider()
             }
-            // Subtitles & Lyrics Editor for videos
             if file.type == .video {
                 Button {
                     state.subtitleEditorPresentation = SubtitleEditorPresentation(file: file)
@@ -72,7 +69,6 @@ struct FBContextMenu: View {
                 }
                 Divider()
             }
-            // Trimming menu items
             if MediaTrimmer.canTrim(file) {
                 Button {
                     state.trimPresentation = TrimPresentation(file: file)
@@ -97,7 +93,6 @@ struct FBContextMenu: View {
                 }
                 Divider()
             }
-            // Conversion menu items
             let audioTargets = file.audioConversionTargets()
             let videoTargets = file.videoConversionTargets()
             if !audioTargets.isEmpty || !videoTargets.isEmpty {
@@ -127,7 +122,6 @@ struct FBContextMenu: View {
                 }
                 Divider()
             }
-            // Default item for all files
             Button {
                 state.fileBeingRenamed = file
                 state.isRenamingFile = true
@@ -135,7 +129,6 @@ struct FBContextMenu: View {
                 Label("Shared.Rename", systemImage: "pencil")
             }
         } else if let directory = file as? FSDirectory {
-            // Context menu items for directories
             if isDirectoryEligibleForQueue(directory) {
                 Button {
                     mediaPlayer.stop()
@@ -186,27 +179,26 @@ struct FBContextMenu: View {
         return false
     }
 
-    func isDirectoryEligibleForQueueRecursively(_ directory: FSDirectory) -> Bool {
-        let url = URL(fileURLWithPath: directory.path)
-        if FileManager.default.fileExists(atPath: directory.path) {
-            let files = fileManager.files(in: url).filter({ $0 is FSDirectory })
-            for file in files {
-                if let directory = file as? FSDirectory {
-                    let filesInDirectory = fileManager.files(in: url)
-                    if filesInDirectory.contains(where: { file in
-                        if let file = file as? FSFile {
-                            return file.isPlayableMedia()
-                        }
-                        return false
-                    }) {
-                        return true
-                    } else {
-                        return isDirectoryEligibleForQueueRecursively(directory)
-                    }
+    func saveToPhotos(_ image: UIImage) {
+        Task {
+            _ = await PHPhotoLibrary.requestAuthorization(for: .addOnly)
+            do {
+                try await PHPhotoLibrary.shared().performChanges { @Sendable in
+                    PHAssetChangeRequest.creationRequestForAsset(from: image)
                 }
+            } catch {
+                debugPrint(error.localizedDescription)
+                state.errorText = String(localized: "Shared.SaveToPhotos.Failed")
+                state.isErrorAlertPresenting = true
             }
         }
-        return false
+    }
+
+    func isDirectoryEligibleForQueueRecursively(_ directory: FSDirectory) -> Bool {
+        fileManager.files(in: URL(fileURLWithPath: directory.path), recursive: false).contains { object in
+            guard let subfolder = object as? FSDirectory else { return false }
+            return !fileManager.playableFiles(in: URL(fileURLWithPath: subfolder.path)).isEmpty
+        }
     }
 
     func addToQueue(directory: FSDirectory, recursively isRecursiveAdd: Bool = false) {

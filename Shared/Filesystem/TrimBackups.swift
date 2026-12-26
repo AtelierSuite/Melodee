@@ -114,19 +114,11 @@ enum TrimBackups {
     static func deleteIfExpired(_ url: URL) {
         guard isBackup(url) else { return }
         // An original evicted by iCloud Drive is listed as its placeholder, so act on the item itself
-        let itemURL = itemURL(forListed: url)
+        let itemURL = FilesystemManager.fileURL(for: url)
         guard let date = modificationDate(of: itemURL), date.addingTimeInterval(retention) < .now else { return }
         if (try? FileManager.default.removeItem(at: itemURL)) == nil {
             try? FileManager.default.removeItem(at: url)
         }
-    }
-
-    /// The item a listed URL stands for: the URL itself, or for an iCloud placeholder (`.Name.icloud`), the
-    /// evicted item it replaces.
-    private static func itemURL(forListed url: URL) -> URL {
-        let name = url.lastPathComponent
-        guard name.hasPrefix("."), name.hasSuffix(".icloud") else { return url }
-        return url.deletingLastPathComponent().appending(path: String(name.dropFirst().dropLast(".icloud".count)))
     }
 
     // MARK: Helpers

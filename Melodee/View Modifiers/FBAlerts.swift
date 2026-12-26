@@ -37,7 +37,7 @@ struct FileBrowserAlerts: ViewModifier {
                     state.directoryBeingRenamed = nil
                 }
             })
-            .alert("Alert.ExtractingZIP.Error.Title", isPresented: $state.isErrorAlertPresenting, actions: {
+            .alert("Alert.Error.Title", isPresented: $state.isErrorAlertPresenting, actions: {
                 Button("Shared.OK", role: .cancel) { }
             }, message: {
                 Text(verbatim: state.errorText)

@@ -103,7 +103,6 @@ struct FolderView: View {
                     ContentUnavailableView.search(text: searchText)
                 }
             } else if files.count == 0 && currentDirectory == nil && state.isInitialLoadCompleted {
-                // Show ContentUnavailableView with button for root directories
                 if storageLocation == .local || storageLocation == .cloud {
                     ContentUnavailableView {
                         Label("FileBrowser.Tip.NoFiles.Title", systemImage: "questionmark.folder.fill")
@@ -134,7 +133,6 @@ struct FolderView: View {
                               message: "Alert.ExtractingZIP.Text",
                               percentage: $state.extractionPercentage) {
                     withAnimation(.easeOut.speed(2)) {
-                        state.isExtractionCancelling = true
                         fileManager.extractionProgress?.cancel()
                         state.extractionPercentage = 0
                         state.isExtractingZIP = false
@@ -552,13 +550,13 @@ struct FolderView: View {
             state.isErrorAlertPresenting = true
         }
         return !result.movedPaths.isEmpty
+    }
+
     /// Points playlists, the queue and saved play times at files and folders after they were renamed or moved.
     func itemsDidMove(_ movedPaths: [String: String]) {
         guard !movedPaths.isEmpty else { return }
         fileManager.updatePlaylists(in: scopeRootURL(), movedPaths: movedPaths)
         mediaPlayer.updateQueuedFilePaths(afterMoving: movedPaths)
-    }
-
     }
 
     @ViewBuilder
@@ -687,6 +685,7 @@ struct FolderView: View {
             state.isInitialLoadCompleted = true
         }
         fileListRevision += 1
+        performSearch()
         pruneSelection()
         if isSelecting && selectableFiles().isEmpty {
             stopSelecting()
@@ -711,9 +710,7 @@ struct FolderView: View {
                     state.isExtractingZIP = false
                     state.errorText = error
                 }
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
-                    state.isErrorAlertPresenting = true
-                }
+                state.isErrorAlertPresenting = true
             }
         } onCompletion: {
             MainActor.assumeIsolated {
@@ -758,7 +755,6 @@ struct FolderView: View {
             $0.type != .playlist && $0.type != .audio
         }
 
-        // Build date cache for the date added sort option
         var dateCache: [String: Date] = [:]
         if state.sortOption == .dateAdded {
             for item in files {
@@ -784,7 +780,6 @@ struct FolderView: View {
         directories.sort(by: isOrderedBefore)
         playlists.sort(by: isOrderedBefore)
 
-        // Build tag cache for tag-based sort options
         // Skip evicted iCloud files to avoid triggering downloads that would freeze the UI
         var tagCache: [String: AudioFile] = [:]
         if state.sortOption != .fileName && state.sortOption != .dateAdded {
@@ -796,7 +791,6 @@ struct FolderView: View {
             }
         }
 
-        // Sort audio files by the selected sort option
         audioFiles.sort { lhs, rhs in
             guard let lhsFile = lhs as? FSFile, let rhsFile = rhs as? FSFile else {
                 return false
@@ -840,7 +834,6 @@ struct FolderView: View {
 
         otherFiles.sort(by: isOrderedBefore)
 
-        // Combine: folders > playlists > audio tracks > other files
         files = directories + playlists + audioFiles + otherFiles
     }
 

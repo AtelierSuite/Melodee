@@ -13,10 +13,11 @@ struct TextViewerView: View {
             .navigationTitle(file.name)
             .onAppear {
                 do {
-                    if let text = try? String(contentsOfFile: file.path, encoding: .shiftJIS) {
+                    // UTF-8 text is often valid Shift-JIS too, so try UTF-8 first
+                    if let text = try? String(contentsOfFile: file.path, encoding: .utf8) {
                         self.text = text
                     } else {
-                        self.text = try String(contentsOfFile: file.path, encoding: .utf8)
+                        self.text = try String(contentsOfFile: file.path, encoding: .shiftJIS)
                     }
                 } catch {
                     debugPrint(error.localizedDescription)

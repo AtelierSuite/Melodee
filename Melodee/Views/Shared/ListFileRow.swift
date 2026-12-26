@@ -8,7 +8,7 @@ struct ListFileRow: View {
 
     @Binding var file: FSFile
     @State var thumbnail: UIImage?
-    @State var isThumbnailFetchCompleted: Bool = false
+    @State var fetchedThumbnailRevision: Int?
     @State var isEvicted: Bool = false
     @State var subtitle: String?
 
@@ -68,7 +68,7 @@ struct ListFileRow: View {
         .onChange(of: downloadManager.isDownloading(file)) { wasDownloading, isDownloading in
             // When a download finishes, refresh eviction state, subtitle and thumbnail
             if wasDownloading && !isDownloading {
-                isThumbnailFetchCompleted = false
+                fetchedThumbnailRevision = nil
                 Task { await loadFileMetadata() }
             }
         }
@@ -79,13 +79,13 @@ struct ListFileRow: View {
         let result = await FileSubtitleLoader.load(for: file)
         isEvicted = result.isEvicted
         subtitle = result.subtitle
-        if !result.isEvicted && !isThumbnailFetchCompleted {
+        if !result.isEvicted && fetchedThumbnailRevision != fileListRevision {
             fetchThumbnail()
         }
     }
 
     private func fetchThumbnail() {
-        isThumbnailFetchCompleted = true
+        fetchedThumbnailRevision = fileListRevision
         guard hasThumbnail else { return }
         Task {
             if let thumbnail = await FileThumbnailLoader.thumbnail(for: file, size: 100.0, scale: 1.0) {
