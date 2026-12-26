@@ -6,7 +6,6 @@
 import AppKit
 import SwiftUI
 
-/// Dedicated macOS window for editing timed subtitles and synced lyrics on a video file.
 @MainActor
 final class SubtitleEditorWindowController: NSWindowController, NSWindowDelegate {
 
@@ -42,6 +41,15 @@ final class SubtitleEditorWindowController: NSWindowController, NSWindowDelegate
 
     func hasUnsavedEdits(at url: URL) -> Bool {
         (model.hasUnsavedChanges || model.isSaving) && FilesystemManager.isPath(filePath, atOrInside: url)
+    }
+
+    func windowShouldClose(_ sender: NSWindow) -> Bool {
+        guard !model.isSaving else { return false }
+        guard model.hasUnsavedChanges else { return true }
+        if sender.attachedSheet == nil {
+            NSAlert.confirmDiscardingChanges(in: sender) { sender.close() }
+        }
+        return false
     }
 
     func windowWillClose(_ notification: Notification) {

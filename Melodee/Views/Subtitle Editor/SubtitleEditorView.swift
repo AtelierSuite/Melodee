@@ -2,9 +2,6 @@ import SwiftUI
 import UIKit
 import Videoglot
 
-/// Full-featured lyrics and subtitle editor for videos on iOS and iPadOS.
-/// Supports opening existing embedded/sidecar tracks or creating new ones, live video preview,
-/// tap-to-time controls, cue splitting/merging/nudging, shifting all timings, and saving as sidecar or embedded track.
 struct SubtitleEditorView: View {
 
     @Environment(\.dismiss) var dismiss
@@ -19,6 +16,8 @@ struct SubtitleEditorView: View {
     @State private var isTrackInfoPresented = false
     @State private var isImportLyricsPresented = false
     @State private var isSaveSheetPresented = false
+    @State private var isDiscardConfirmationPresented = false
+    @State private var discardAction: (() -> Void)?
     @State private var shiftOffsetSeconds: Double = 0
     @State private var importLyricsText: String = ""
     @State private var isScrubbingTimeline = false
@@ -57,7 +56,7 @@ struct SubtitleEditorView: View {
                 }
             }
         }
-        .interactiveDismissDisabled(model.isSaving)
+        .interactiveDismissDisabled(model.isSaving || model.hasUnsavedChanges)
         .task {
             if mediaPlayer.isEnginePlaying() {
                 mediaPlayer.pause()
@@ -227,7 +226,7 @@ struct SubtitleEditorView: View {
             .keyboardShortcut("[", modifiers: .command)
 
             Button {
-                model.markEndAtPlayhead(advanceToNext: false)
+                model.markEndAtPlayhead()
             } label: {
                 Label("SubtitleEditor.MarkEnd", systemImage: "arrow.left.to.line")
                     .font(.caption.weight(.semibold))
@@ -387,13 +386,13 @@ struct SubtitleEditorView: View {
                 .textFieldStyle(.roundedBorder)
                 .focused($isCueTextFocused)
 
-                nudgeRow(
+                SubtitleCueNudgeRow(
                     title: "Trim.Start",
                     time: cue.startTime,
                     onNudge: { model.nudgeSelectedCue(startDelta: $0) }
                 )
 
-                nudgeRow(
+                SubtitleCueNudgeRow(
                     title: "Trim.End",
                     time: cue.endTime,
                     onNudge: { model.nudgeSelectedCue(endDelta: $0) }
@@ -437,30 +436,13 @@ struct SubtitleEditorView: View {
         .labelStyle(CueActionLabelStyle(isIconOnly: isIconOnly))
     }
 
-    private func nudgeRow(
-        title: LocalizedStringKey,
-        time: TimeInterval,
-        onNudge: @escaping (TimeInterval) -> Void
-    ) -> some View {
-        HStack(spacing: 6) {
-            Text(title)
-                .font(.caption)
-                .foregroundStyle(.secondary)
-                .frame(width: 44, alignment: .leading)
-            Text(verbatim: SubtitleEditorModel.formatCueTime(time))
-                .font(.caption.monospacedDigit().weight(.semibold))
-                .frame(minWidth: 56, alignment: .leading)
-            Spacer()
-            ForEach([-0.5, -0.1, 0.1, 0.5], id: \.self) { delta in
-                Button {
-                    onNudge(delta)
-                } label: {
-                    Text(verbatim: delta > 0 ? "+\(String(format: "%.1f", delta))" : String(format: "%.1f", delta))
-                        .font(.caption2.monospacedDigit())
-                }
-                .buttonStyle(.bordered)
-                .controlSize(.mini)
-            }
+    /// Runs an action that replaces or closes the document, asking first if that would lose edits.
+    private func confirmDiscard(_ action: @escaping () -> Void) {
+        if model.hasUnsavedChanges {
+            discardAction = action
+            isDiscardConfirmationPresented = true
+        } else {
+            action()
         }
     }
 
@@ -470,7 +452,13 @@ struct SubtitleEditorView: View {
     private var toolbar: some ToolbarContent {
         ToolbarItem(placement: .topBarLeading) {
             Button(role: .close) {
-                dismiss()
+                confirmDiscard { dismiss() }
+            }
+            .confirmationDialog("Shared.DiscardChanges.Title", isPresented: $isDiscardConfirmationPresented,
+                                titleVisibility: .visible) {
+                Button("Shared.DiscardChanges", role: .destructive) {
+                    discardAction?()
+                }
             }
         }
 
@@ -486,7 +474,9 @@ struct SubtitleEditorView: View {
                 Section("SubtitleEditor.Tracks") {
                     ForEach(model.allSources) { source in
                         Button {
-                            Task { await model.openSource(source) }
+                            confirmDiscard {
+                                Task { await model.openSource(source) }
+                            }
                         } label: {
                             if model.activeSource == source {
                                 Label(source.displayName, systemImage: "checkmark")
@@ -756,27 +746,9 @@ extension View {
         _ presentation: Binding<SubtitleEditorPresentation?>,
         onChange: @escaping () -> Void
     ) -> some View {
-        modifier(SubtitleEditorPresentationModifier(presentation: presentation, onChange: onChange))
-    }
-}
-
-private struct SubtitleEditorPresentationModifier: ViewModifier {
-    @Binding var presentation: SubtitleEditorPresentation?
-    var onChange: () -> Void
-    @Environment(\.horizontalSizeClass) var horizontalSizeClass
-
-    private var isWide: Bool {
-        horizontalSizeClass == .regular
-    }
-
-    func body(content: Content) -> some View {
-        content
-            .sheet(item: isWide ? .constant(nil) : $presentation) { item in
-                SubtitleEditorView(file: item.file, onChange: onChange)
-            }
-            .fullScreenCover(item: isWide ? $presentation : .constant(nil)) { item in
-                SubtitleEditorView(file: item.file, onChange: onChange)
-            }
+        modifier(EditorPresentationModifier(presentation: presentation) { item in
+            SubtitleEditorView(file: item.file, onChange: onChange)
+        })
     }
 }
 

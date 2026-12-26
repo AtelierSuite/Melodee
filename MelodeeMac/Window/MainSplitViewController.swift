@@ -64,8 +64,24 @@ final class MainSplitViewController: NSSplitViewController {
     }
 
     func editTags(of files: [FSFile]) {
-        guard !files.isEmpty else { return }
-        inspectorModel.edit(files)
+        guard !files.isEmpty, view.window?.attachedSheet == nil else { return }
+        guard !inspectorModel.isSaving else {
+            NSSound.beep()
+            return
+        }
+        if inspectorModel.isDirty, inspectorModel.files != files, let window = view.window {
+            NSAlert.confirmDiscardingChanges(in: window) { [weak self] in
+                self?.showInspector(for: files)
+            }
+        } else {
+            showInspector(for: files)
+        }
+    }
+
+    private func showInspector(for files: [FSFile]) {
+        if !inspectorModel.isDirty || inspectorModel.files != files {
+            inspectorModel.edit(files)
+        }
         inspectorItem?.animator().isCollapsed = false
         if let inspectorView = inspectorHost?.view {
             view.window?.makeFirstResponder(inspectorView)

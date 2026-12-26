@@ -6,8 +6,6 @@
 import SwiftUI
 import Videoglot
 
-/// Desktop Lyrics & Subtitle Editor view for macOS, with live video preview, tap-to-time controls,
-/// cue list, nudging, timing shift, track language/title metadata, and sidecar or container-embedded saving.
 struct SubtitleEditorMacView: View {
 
     let file: FSFile
@@ -93,7 +91,12 @@ struct SubtitleEditorMacView: View {
                 selection: Binding(
                     get: { model.activeSource },
                     set: { newSource in
-                        Task { await model.openSource(newSource) }
+                        let open = { _ = Task { await model.openSource(newSource) } }
+                        if model.hasUnsavedChanges, let window = NSApp.keyWindow {
+                            NSAlert.confirmDiscardingChanges(in: window, onDiscard: open)
+                        } else {
+                            open()
+                        }
                     }
                 )
             ) {
@@ -190,7 +193,7 @@ struct SubtitleEditorMacView: View {
             .keyboardShortcut("[", modifiers: .command)
 
             Button {
-                model.markEndAtPlayhead(advanceToNext: false)
+                model.markEndAtPlayhead()
             } label: {
                 Label(MacText.shared("SubtitleEditor.MarkEnd"), systemImage: "arrow.left.to.line")
                     .frame(maxWidth: .infinity)
@@ -370,15 +373,17 @@ struct SubtitleEditorMacView: View {
                 .padding(4)
                 .overlay(RoundedRectangle(cornerRadius: 6).stroke(.quaternary))
 
-                nudgeRow(
-                    title: MacText.shared("Trim.Start"),
+                SubtitleCueNudgeRow(
+                    title: "Trim.Start",
                     time: cue.startTime,
+                    timeWidth: 64,
                     onNudge: { model.nudgeSelectedCue(startDelta: $0) }
                 )
 
-                nudgeRow(
-                    title: MacText.shared("Trim.End"),
+                SubtitleCueNudgeRow(
+                    title: "Trim.End",
                     time: cue.endTime,
+                    timeWidth: 64,
                     onNudge: { model.nudgeSelectedCue(endDelta: $0) }
                 )
 
@@ -407,33 +412,6 @@ struct SubtitleEditorMacView: View {
                     }
                 }
                 .controlSize(.small)
-            }
-        }
-    }
-
-    private func nudgeRow(
-        title: String,
-        time: TimeInterval,
-        onNudge: @escaping (TimeInterval) -> Void
-    ) -> some View {
-        HStack(spacing: 6) {
-            Text(verbatim: title)
-                .font(.caption)
-                .foregroundStyle(.secondary)
-                .frame(width: 44, alignment: .leading)
-            Text(verbatim: SubtitleEditorModel.formatCueTime(time))
-                .font(.caption.monospacedDigit().weight(.semibold))
-                .frame(width: 64, alignment: .leading)
-            Spacer()
-            ForEach([-0.5, -0.1, 0.1, 0.5], id: \.self) { delta in
-                Button {
-                    onNudge(delta)
-                } label: {
-                    Text(verbatim: delta > 0 ? "+\(String(format: "%.1f", delta))" : String(format: "%.1f", delta))
-                        .font(.caption2.monospacedDigit())
-                }
-                .buttonStyle(.bordered)
-                .controlSize(.mini)
             }
         }
     }

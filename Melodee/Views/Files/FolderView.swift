@@ -176,7 +176,7 @@ struct FolderView: View {
         }
         .fileBrowserAlerts(state: $state, refreshFiles: refreshFiles, itemsDidMove: itemsDidMove)
         .fileBrowserTrimActions(state: $state, refreshFiles: refreshFiles)
-        .tagEditorPresentation($state.tagEditorPresentation)
+        .tagEditorPresentation($state.tagEditorPresentation, onDismiss: refreshFiles)
         .subtitleEditorPresentation($state.subtitleEditorPresentation, onChange: refreshFiles)
         .sheet(item: $state.batchRenamePresentation) { presentation in
             BatchRenameView(

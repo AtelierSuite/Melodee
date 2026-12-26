@@ -80,7 +80,7 @@ struct ExtendedTagsView: View {
                 .frame(maxWidth: .infinity)
             }
             .buttonStyle(.borderedProminent)
-            .modifier(SaveButtonStyleModifier())
+            .glassEffect(.regular.interactive())
             .frame(minHeight: 56.0)
             .padding([.leading, .trailing, .bottom])
             .disabled(isLoading || isSaving || fields == loadedFields)
@@ -158,12 +158,15 @@ struct ExtendedTagsView: View {
             return (saved, tagFile.unsupportedProperties)
         }.value
 
+        guard result.saved else {
+            isSaving = false
+            showsSaveError = true
+            return
+        }
         await load()
         isSaving = false
         onSave()
-        if !result.saved {
-            showsSaveError = true
-        } else if !result.unsupported.isEmpty {
+        if !result.unsupported.isEmpty {
             unsupportedKeys = result.unsupported
             showsUnsupportedKeys = true
         }
