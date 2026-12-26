@@ -218,11 +218,6 @@ enum BatchRenamePlanner {
             return name
         }
     }
-
-    /// Normalizes a path so that paths to the same file compare equal.
-    static func normalizedPath(_ path: String) -> String {
-        FilesystemManager.normalizedPath(path)
-    }
 }
 
 struct BatchRenameFailure: Identifiable {

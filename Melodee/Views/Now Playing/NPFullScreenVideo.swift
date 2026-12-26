@@ -259,7 +259,7 @@ struct NPFullScreenVideoTransportControls: View {
             }
             .glassEffect(.clear.interactive(), in: .circle)
             .accessibilityLabel(skipsByInterval ? "NowPlaying.SkipBackward" : "NowPlaying.PreviousTrack")
-            .disabled(!canUseTransportButton(canChangeTrack: mediaPlayer.canGoToPreviousTrack()))
+            .disabled(!mediaPlayer.canUseTransportButton(canChangeTrack: mediaPlayer.canGoToPreviousTrack()))
             Button {
                 controls.keepShowing()
                 if mediaPlayer.isPaused {
@@ -291,16 +291,10 @@ struct NPFullScreenVideoTransportControls: View {
             }
             .glassEffect(.clear.interactive(), in: .circle)
             .accessibilityLabel(skipsByInterval ? "NowPlaying.SkipForward" : "NowPlaying.NextTrack")
-            .disabled(!canUseTransportButton(canChangeTrack: mediaPlayer.canGoToNextTrack()))
+            .disabled(!mediaPlayer.canUseTransportButton(canChangeTrack: mediaPlayer.canGoToNextTrack()))
         }
         .foregroundStyle(.white)
         .disabled(!mediaPlayer.canStartPlayback())
-    }
-
-    /// Whether a previous or next button does anything, as in the Now Playing sheet.
-    func canUseTransportButton(canChangeTrack: Bool) -> Bool {
-        guard mediaPlayer.isPlaybackActive else { return false }
-        return mediaPlayer.supportsSeeking() || (!mediaPlayer.skipsByInterval() && canChangeTrack)
     }
 }
 

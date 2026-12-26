@@ -19,7 +19,7 @@ final class MCPToolHandler {
 
     func call(_ name: String, arguments: [String: Value]) async -> CallTool.Result {
         guard let tool = MCPToolName(rawValue: name) else {
-            return Self.failure("Unknown tool: \(name)")
+            return .error("Unknown tool: \(name)")
         }
         let arguments = MCPArguments(values: arguments)
         guard tool.changesFiles else {
@@ -80,7 +80,7 @@ final class MCPToolHandler {
             case .trashItems: return try await trashItems(arguments)
             }
         } catch {
-            return Self.failure(error.localizedDescription)
+            return .error(error.localizedDescription)
         }
     }
 
@@ -90,10 +90,6 @@ final class MCPToolHandler {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
         return .text(String(decoding: try encoder.encode(value), as: UTF8.self))
-    }
-
-    static func failure(_ message: String) -> CallTool.Result {
-        .error(message)
     }
 
     /// Lists what happened to each item, which is an error only when nothing worked.

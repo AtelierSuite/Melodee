@@ -83,6 +83,47 @@ import Testing
         #expect(reparsed.cues[1].text == "Second cue & more")
     }
 
+    @Test func keepsLiteralAngleBrackets() {
+        let text = "I <3 you & a < b"
+        let srt = "1\n00:00:01,000 --> 00:00:02,000\n<i>\(text)</i>\n"
+        let doc = TimedTextCodec.parse(string: srt, format: .srt)
+        #expect(doc.cues.map(\.text) == [text])
+
+        for text in [text, "Write <b> for bold", "&lt; is escaped"] {
+            let doc = TimedTextDocument(cues: [TimedTextCue(startTime: 1, endTime: 2, text: text)])
+            let vtt = TimedTextCodec.serialize(doc, as: .vtt)
+            #expect(TimedTextCodec.parse(string: vtt, format: .vtt).cues.map(\.text) == [text])
+        }
+    }
+
+    @Test func decodesLegacyEncodings() throws {
+        let lyrics = "[00:01.00]桜の花が咲く"
+        for encoding in [String.Encoding.utf8, .shiftJIS, .utf16] {
+            let data = try #require(lyrics.data(using: encoding))
+            #expect(TimedTextCodec.parse(data: data, format: .lrc).cues.map(\.text) == ["桜の花が咲く"])
+        }
+    }
+
+    @Test func suggestsUnusedSidecarNames() throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let video = dir.appendingPathComponent("Movie.mp4")
+        #expect(SidecarTimedTextFile.suggestedURL(for: video, format: .srt).lastPathComponent == "Movie.srt")
+        for name in ["Movie.srt", "Movie.en.srt"] {
+            try "test".write(to: dir.appendingPathComponent(name), atomically: true, encoding: .utf8)
+        }
+        #expect(SidecarTimedTextFile.suggestedURL(for: video, format: .srt).lastPathComponent == "Movie.2.srt")
+        let english = SidecarTimedTextFile.suggestedURL(for: video, format: .srt, languageCode: "en")
+        #expect(english.lastPathComponent == "Movie.en.2.srt")
+        try "test".write(to: english, atomically: true, encoding: .utf8)
+        #expect(SidecarTimedTextFile.discover(for: video).contains {
+            $0.url.lastPathComponent == "Movie.en.2.srt" && $0.languageCode == "en"
+        })
+        try "test".write(to: dir.appendingPathComponent("Movie.2.srt"), atomically: true, encoding: .utf8)
+        #expect(SidecarTimedTextFile.discover(for: video).first?.url.lastPathComponent == "Movie.srt")
+    }
+
     @Test func parsesASSAndStripsOverrideTags() {
         let ass = """
         [Script Info]
@@ -264,41 +305,124 @@ import Testing
         #expect(abs(extracted.cues[1].startTime - 1.1) < 0.05)
     }
 
-    @Test func writesSubtitleTrackFileThatComposesWithVideo() async throws {
-        let video = try await makeMP4(name: "composed")
-        let subtitleFile = directory.appendingPathComponent("composed-subtitles.mp4")
-        let doc = TimedTextDocument(
-            cues: [
-                TimedTextCue(startTime: 0.2, endTime: 0.9, text: "Composed one"),
-                TimedTextCue(startTime: 1.1, endTime: 1.8, text: "Composed two")
+    /// Copies a video into a QuickTime movie with a chapter track and a timed metadata track.
+    private func addChaptersAndMetadata(to url: URL) async throws -> URL {
+        let output = directory.appendingPathComponent("chapters.mov")
+        let asset = AVURLAsset(url: url)
+        let videoTrack = try #require(try await asset.loadTracks(withMediaType: .video).first)
+        let reader = try AVAssetReader(asset: asset)
+        let videoOutput = AVAssetReaderTrackOutput(track: videoTrack, outputSettings: nil)
+        reader.add(videoOutput)
+        let writer = try AVAssetWriter(outputURL: output, fileType: .mov)
+        let videoInput = AVAssetWriterInput(mediaType: .video, outputSettings: nil,
+                                            sourceFormatHint: try await videoTrack.load(.formatDescriptions).first)
+
+        var textFormat: CMFormatDescription?
+        CMFormatDescriptionCreate(allocator: nil, mediaType: kCMMediaType_Text,
+                                  mediaSubType: kCMTextFormatType_QTText, extensions: [
+            kCMTextFormatDescriptionExtension_DisplayFlags: 0,
+            kCMTextFormatDescriptionExtension_TextJustification: 0,
+            kCMTextFormatDescriptionExtension_BackgroundColor: [
+                kCMTextFormatDescriptionColor_Red: 0, kCMTextFormatDescriptionColor_Green: 0,
+                kCMTextFormatDescriptionColor_Blue: 0
             ],
-            title: nil,
-            languageCode: "ja",
-            isLyrics: false
-        )
+            kCMTextFormatDescriptionExtension_DefaultTextBox: [
+                kCMTextFormatDescriptionRect_Top: 0, kCMTextFormatDescriptionRect_Left: 0,
+                kCMTextFormatDescriptionRect_Bottom: 0, kCMTextFormatDescriptionRect_Right: 0
+            ],
+            kCMTextFormatDescriptionExtension_DefaultStyle: [
+                kCMTextFormatDescriptionStyle_StartChar: 0, kCMTextFormatDescriptionStyle_Height: 0,
+                kCMTextFormatDescriptionStyle_Ascent: 0, kCMTextFormatDescriptionStyle_Font: 0,
+                kCMTextFormatDescriptionStyle_FontFace: 0, kCMTextFormatDescriptionStyle_FontSize: 0,
+                kCMTextFormatDescriptionStyle_ForegroundColor: [
+                    kCMTextFormatDescriptionColor_Red: 0, kCMTextFormatDescriptionColor_Green: 0,
+                    kCMTextFormatDescriptionColor_Blue: 0
+                ]
+            ],
+            kCMTextFormatDescriptionExtension_DefaultFontName: "Sans-Serif"
+        ] as CFDictionary, formatDescriptionOut: &textFormat)
+        let chapterInput = AVAssetWriterInput(mediaType: .text, outputSettings: nil,
+                                              sourceFormatHint: textFormat)
+        chapterInput.marksOutputTrackAsEnabled = false
+        videoInput.addTrackAssociation(withTrackOf: chapterInput, type: AVAssetTrack.AssociationType.chapterList.rawValue)
 
-        try await Videoglot.writeSubtitleTrackFile(doc, duration: 2, videoSize: CGSize(width: 64, height: 64), to: subtitleFile)
+        let item = AVMutableMetadataItem()
+        item.identifier = .quickTimeMetadataTitle
+        item.dataType = kCMMetadataBaseDataType_UTF8 as String
+        item.value = "Moment" as NSString
+        let group = AVTimedMetadataGroup(items: [item], timeRange: CMTimeRange(
+            start: .zero, duration: CMTime(value: 1, timescale: 1)))
+        let metadataInput = AVAssetWriterInput(mediaType: .metadata, outputSettings: nil,
+                                               sourceFormatHint: group.copyFormatDescription())
+        let metadataAdaptor = AVAssetWriterInputMetadataAdaptor(assetWriterInput: metadataInput)
 
-        let tracks = try await Videoglot.embeddedSubtitleTracks(in: subtitleFile)
-        #expect(tracks.count == 1)
-        let extracted = try await Videoglot.extractEmbeddedSubtitles(from: subtitleFile, trackID: tracks[0].trackID)
-        #expect(extracted.cues.map(\.text) == ["Composed one", "Composed two"])
-
-        let videoAsset = AVURLAsset(url: video)
-        let subtitleAsset = AVURLAsset(url: subtitleFile)
-        let composition = AVMutableComposition()
-        let duration = try await videoAsset.load(.duration)
-        for track in try await videoAsset.load(.tracks) {
-            let compositionTrack = composition.addMutableTrack(withMediaType: track.mediaType, preferredTrackID: kCMPersistentTrackID_Invalid)
-            try compositionTrack?.insertTimeRange(CMTimeRange(start: .zero, duration: duration), of: track, at: .zero)
+        for input in [videoInput, chapterInput, metadataInput] { writer.add(input) }
+        reader.startReading()
+        writer.startWriting()
+        writer.startSession(atSourceTime: .zero)
+        metadataAdaptor.append(group)
+        metadataInput.markAsFinished()
+        for (index, title) in ["Intro", "Song"].enumerated() {
+            let payload = Data([0, UInt8(title.utf8.count)]) + Data(title.utf8)
+            let block = try CMBlockBuffer(length: payload.count)
+            try payload.withUnsafeBytes { try block.replaceDataBytes(with: $0) }
+            let sample = try CMSampleBuffer(
+                dataBuffer: block, formatDescription: textFormat, numSamples: 1,
+                sampleTimings: [CMSampleTimingInfo(duration: CMTime(value: 1, timescale: 1),
+                                                   presentationTimeStamp: CMTime(value: Int64(index), timescale: 1),
+                                                   decodeTimeStamp: .invalid)],
+                sampleSizes: [payload.count])
+            chapterInput.append(sample)
         }
-        for track in try await subtitleAsset.load(.tracks) {
-            let timeRange = try await track.load(.timeRange)
-            let compositionTrack = composition.addMutableTrack(withMediaType: track.mediaType, preferredTrackID: kCMPersistentTrackID_Invalid)
-            try compositionTrack?.insertTimeRange(timeRange, of: track, at: timeRange.start)
-            compositionTrack?.extendedLanguageTag = "ja"
+        chapterInput.markAsFinished()
+        while let sample = videoOutput.copyNextSampleBuffer() {
+            while !videoInput.isReadyForMoreMediaData { try await Task.sleep(for: .milliseconds(5)) }
+            videoInput.append(sample)
         }
-        let group = try await composition.loadMediaSelectionGroup(for: .legible)
-        #expect(group?.options.contains { $0.extendedLanguageTag == "ja" } == true)
+        videoInput.markAsFinished()
+        await writer.finishWriting()
+        #expect(writer.status == .completed, "\(String(describing: writer.error))")
+        return output
+    }
+
+    @Test func embeddingKeepsChaptersAndMetadataTracks() async throws {
+        let source = try await addChaptersAndMetadata(to: makeMP4(name: "plain"))
+        #expect(try await Videoglot.embeddedSubtitleTracks(in: source).isEmpty)
+        let output = directory.appendingPathComponent("chapters-subtitled.mov")
+        let doc = TimedTextDocument(cues: [TimedTextCue(startTime: 0.2, endTime: 0.9, text: "Hello")])
+        try await Videoglot.embedSubtitles(doc, into: source, outputURL: output)
+
+        let asset = AVURLAsset(url: output)
+        #expect(try await asset.loadTracks(withMediaType: .metadata).count == 1)
+        let locales = try await asset.load(.availableChapterLocales)
+        let chapters = try await asset.loadChapterMetadataGroups(
+            withTitleLocale: try #require(locales.first), containingItemsWithCommonKeys: [])
+        var titles: [String] = []
+        for chapter in chapters {
+            if let title = try await chapter.items.first?.load(.stringValue) { titles.append(title) }
+        }
+        #expect(titles == ["Intro", "Song"])
+        #expect(try await Videoglot.embeddedSubtitleTracks(in: output).count == 1)
+    }
+
+    @Test func trimmingAgainKeepsEmbeddedSubtitles() async throws {
+        let original = try await makeMP4(name: "original")
+        let edited = directory.appendingPathComponent("edited.mp4")
+        let doc = TimedTextDocument(cues: [
+            TimedTextCue(startTime: 0.1, endTime: 0.3, text: "Cut"),
+            TimedTextCue(startTime: 1.0, endTime: 1.6, text: "Kept")
+        ], languageCode: "en")
+        try await Videoglot.embedSubtitles(doc, into: original, outputURL: edited)
+
+        let result = try await Videoglot.carryOverSubtitles(
+            from: edited, startingAt: 0, missingFrom: original, into: original, startingAt: 0.5)
+        let track = try #require(try await Videoglot.embeddedSubtitleTracks(in: result).first)
+        let cues = try await Videoglot.extractEmbeddedSubtitles(from: result, trackID: track.trackID).cues
+        #expect(cues.map(\.text) == ["Kept"])
+        #expect(abs((cues.first?.startTime ?? 0) - 0.5) < 0.05)
+
+        let unchanged = try await Videoglot.carryOverSubtitles(
+            from: edited, startingAt: 0, missingFrom: edited, into: original, startingAt: 0)
+        #expect(unchanged == original)
     }
 }

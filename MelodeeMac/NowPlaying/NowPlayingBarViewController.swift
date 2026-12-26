@@ -199,7 +199,9 @@ final class NowPlayingBarViewController: NSViewController {
         }
         let scale = view.window?.backingScaleFactor ?? 2
         Task { [weak self] in
-            let thumbnail = await ThumbnailCache.shared.thumbnail(for: file, size: 40, scale: scale)
+            // The cache is shared with the grid, so load at the grid's size to keep its thumbnails sharp
+            let size = BrowserGridItem.iconSizeRange.upperBound
+            let thumbnail = await ThumbnailCache.shared.thumbnail(for: file, size: size, scale: scale)
             guard let self, let thumbnail, self.player.currentFile?.path == file.path else { return }
             self.artworkView.image = thumbnail
         }
@@ -291,8 +293,6 @@ final class NowPlayingBarViewController: NSViewController {
     }
 
     @objc private func showVisualizer(_ sender: Any?) {
-        // Videos show in their own window, and play outside the audio engine the visualizer listens to
-        guard player.currentFile != nil, !player.isPlayingVideo else { return }
         VisualizerWindowController.shared.present()
     }
 

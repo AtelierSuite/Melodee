@@ -161,7 +161,7 @@ final class MelodeeIOSSiriBridge: SiriPlaybackControlling {
                 if url.hasDirectoryPath {
                     walk(url, isRoot: false)
                 } else {
-                    let resolvedURL = SiriLibraryStore.unwrappedICloudURL(for: url)
+                    let resolvedURL = FilesystemManager.fileURL(for: url)
                     guard PlaylistManager.isPlaylistFile(resolvedURL) else { continue }
                     let id = SiriLibraryStore.stableID(forPath: resolvedURL.path(percentEncoded: false), roots: roots)
                     guard seen.insert(id).inserted,
@@ -180,7 +180,9 @@ final class MelodeeIOSSiriBridge: SiriPlaybackControlling {
     nonisolated static func reindexAllPlaylists(roots: [SiriLibraryStore.LibraryRoot]) async {
         let playlists = allPlaylistEntities(roots: roots)
         guard !Task.isCancelled else { return }
-        try? await CSSearchableIndex.default().indexAppEntities(playlists)
+        let index = CSSearchableIndex.default()
+        try? await index.deleteAppEntities(ofType: PlaylistEntity.self)
+        try? await index.indexAppEntities(playlists)
     }
 
     func reindexPlaylist(at url: URL) async {

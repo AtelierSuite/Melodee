@@ -59,6 +59,8 @@ struct TagEditorView: View {
             }
         }
         .task {
+            // Changing layout on rotation starts this again, which would discard unsaved edits
+            guard isReadingTags else { return }
             await readAllTagData()
         }
         .melodeeOnscreenMediaFile(files.count == 1 ? files.first : nil)
@@ -171,7 +173,9 @@ struct TagEditorView: View {
                         changeSaveState(to: .saving)
                         UIApplication.shared.isIdleTimerDisabled = true
                         let allSaved = await saveAllTagData()
-                        await readAllTagData()
+                        if allSaved {
+                            await readAllTagData()
+                        }
                         UIApplication.shared.isIdleTimerDisabled = false
                         changeSaveState(to: allSaved ? .saved : .notSaved)
                         showsSaveError = !allSaved
@@ -199,7 +203,7 @@ struct TagEditorView: View {
             }
             .buttonStyle(.borderedProminent)
             .tint(tintForSaveState)
-            .modifier(SaveButtonStyleModifier())
+            .glassEffect(.regular.interactive())
             .frame(minHeight: 56.0)
         }
         .disabled(isReadingTags || !tagData.hasValidNumbersAllowingTokens)
@@ -268,13 +272,6 @@ struct ProgressDonut: View {
                         style: StrokeStyle(lineWidth: lineWidth, lineCap: .round))
                 .rotationEffect(.degrees(-90))
         }
-    }
-}
-
-struct SaveButtonStyleModifier: ViewModifier {
-    func body(content: Content) -> some View {
-        content
-            .glassEffect(.regular.interactive())
     }
 }
 

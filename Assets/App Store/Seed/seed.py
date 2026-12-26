@@ -1,6 +1,6 @@
 """Fills a Documents folder with the sample library the App Store screenshots show.
 
-    seed.py --language <en|ja> --documents <dir> [--cache <dir>]
+    seed.py --language <en|ja> --documents <dir>
 
 Every track is silent MP3 audio with real ID3 tags and a mesh gradient cover, so the
 app reads titles, artists and artwork exactly as it would from a user's own files.
@@ -66,11 +66,10 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--language", choices=LANGUAGES, required=True)
     parser.add_argument("--documents", type=Path, required=True)
-    parser.add_argument("--cache", type=Path, default=Path("/tmp/melodee-capture-tracks"))
     arguments = parser.parse_args()
     language = arguments.language
     documents = arguments.documents
-    cache_dir = arguments.cache
+    cache_dir = Path("/tmp/melodee-capture-tracks")
     cache_dir.mkdir(parents=True, exist_ok=True)
 
     library = json.loads((SEED_DIR / "library.json").read_text())

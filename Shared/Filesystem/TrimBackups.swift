@@ -72,6 +72,23 @@ enum TrimBackups {
         try? FileManager.default.setAttributes([.modificationDate: Date.now], ofItemAtPath: url.path)
     }
 
+    /// Puts an edited copy in the file's place, keeping the file as the original unless it already has one.
+    static func replace(_ fileURL: URL, with editedURL: URL) throws {
+        let manager = FileManager.default
+        guard !hasBackup(for: fileURL) else {
+            _ = try manager.replaceItemAt(fileURL, withItemAt: editedURL)
+            return
+        }
+        let backupURL = backupURL(for: fileURL)
+        try manager.moveItem(at: fileURL, to: backupURL)
+        do {
+            try manager.moveItem(at: editedURL, to: fileURL)
+        } catch {
+            try? manager.moveItem(at: backupURL, to: fileURL)
+            throw error
+        }
+    }
+
     // MARK: Keeping originals with their files
 
     /// Moves the original along with a file that was renamed or moved.
@@ -114,19 +131,11 @@ enum TrimBackups {
     static func deleteIfExpired(_ url: URL) {
         guard isBackup(url) else { return }
         // An original evicted by iCloud Drive is listed as its placeholder, so act on the item itself
-        let itemURL = itemURL(forListed: url)
+        let itemURL = FilesystemManager.fileURL(for: url)
         guard let date = modificationDate(of: itemURL), date.addingTimeInterval(retention) < .now else { return }
         if (try? FileManager.default.removeItem(at: itemURL)) == nil {
             try? FileManager.default.removeItem(at: url)
         }
-    }
-
-    /// The item a listed URL stands for: the URL itself, or for an iCloud placeholder (`.Name.icloud`), the
-    /// evicted item it replaces.
-    private static func itemURL(forListed url: URL) -> URL {
-        let name = url.lastPathComponent
-        guard name.hasPrefix("."), name.hasSuffix(".icloud") else { return url }
-        return url.deletingLastPathComponent().appending(path: String(name.dropFirst().dropLast(".icloud".count)))
     }
 
     // MARK: Helpers

@@ -15,11 +15,8 @@ public enum VideoglotError: LocalizedError, Equatable {
     case invalidTrimRange
     /// The file's container doesn't support embedding subtitle tracks.
     case subtitleEmbedNotSupported(String)
-    /// The requested embedded subtitle track wasn't found.
     case subtitleTrackNotFound
-    /// Reading an embedded subtitle track failed.
     case subtitleReadFailed
-    /// Writing an embedded subtitle track failed.
     case subtitleWriteFailed
 
     public var errorDescription: String? {

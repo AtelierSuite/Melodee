@@ -5,10 +5,12 @@ struct NPQueueMenu: View {
 
     @Environment(MediaPlayerManager.self) var mediaPlayer
     @Environment(FilesystemManager.self) var fileManager
+    @Environment(ExternalFoldersManager.self) var externalFolders
 
     @State private var isSavingAsPlaylist: Bool = false
     @State private var playlistName: String = ""
     @State private var isStopConfirming: Bool = false
+    @State private var errorText: String?
 
     var body: some View {
         Menu {
@@ -67,6 +69,7 @@ struct NPQueueMenu: View {
             }
             .disabled(trimmedPlaylistName.isEmpty)
         }
+        .errorAlert($errorText)
     }
 
     private var trimmedPlaylistName: String {
@@ -76,8 +79,12 @@ struct NPQueueMenu: View {
     private func saveAsPlaylist() {
         guard !trimmedPlaylistName.isEmpty else { return }
         let rootDirectoryURLs = [fileManager.documentsDirectoryURL,
-                                 fileManager.cloudDocumentsDirectoryURL,
-                                 fileManager.externalDirectoryURL].compactMap { $0 }
-        mediaPlayer.saveQueueAsPlaylist(named: trimmedPlaylistName, rootDirectoryURLs: rootDirectoryURLs)
+                                 fileManager.cloudDocumentsDirectoryURL].compactMap { $0 }
+            + externalFolders.resolvedURLs.values
+        do {
+            try mediaPlayer.saveQueueAsPlaylist(named: trimmedPlaylistName, rootDirectoryURLs: rootDirectoryURLs)
+        } catch {
+            errorText = error.localizedDescription
+        }
     }
 }

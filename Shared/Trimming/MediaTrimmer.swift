@@ -76,37 +76,71 @@ enum MediaTrimmer {
         let workDirectory = try FileManager.default.url(for: .itemReplacementDirectory, in: .userDomainMask,
                                                         appropriateFor: fileURL, create: true)
         defer { try? FileManager.default.removeItem(at: workDirectory) }
-        let trimmedURL = workDirectory.appending(path: fileURL.lastPathComponent)
+        var trimmedURL = workDirectory.appending(path: fileURL.lastPathComponent)
 
         if file.type == .video {
             try await Videoglot.trim(source.url, from: range.lowerBound, to: range.upperBound,
                                      outputURL: trimmedURL, progress: progress)
+            if source.url != fileURL {
+                // Subtitles embedded since the original was kept are only in the file itself
+                trimmedURL = try await Videoglot.carryOverSubtitles(
+                    from: fileURL, startingAt: startOffset(of: fileURL, in: source.url,
+                                                           trimmedTo: TrimBackups.storedRange(for: fileURL)),
+                    missingFrom: source.url,
+                    into: trimmedURL, startingAt: startOffset(of: trimmedURL, in: source.url, trimmedTo: range))
+            }
         } else {
             try await Audioglot.trim(source.url, from: range.lowerBound, to: range.upperBound,
                                      outputURL: trimmedURL, progress: progress)
         }
-        try await Task.detached(priority: .userInitiated) {
+        try await Task.detached(priority: .userInitiated) { [trimmedURL] in
             try FileLock.withLock(fileURL) {
                 // Tags come from the file as it is now, so edits made after an earlier trim are kept
                 copyTags(from: fileURL, to: trimmedURL)
-
-                let manager = FileManager.default
-                let backupURL = TrimBackups.backupURL(for: fileURL)
-                if TrimBackups.hasBackup(for: fileURL) {
-                    // Trimmed before: the original stays, and only the trimmed file is replaced
-                    _ = try manager.replaceItemAt(fileURL, withItemAt: trimmedURL)
-                } else {
-                    try manager.moveItem(at: fileURL, to: backupURL)
-                    do {
-                        try manager.moveItem(at: trimmedURL, to: fileURL)
-                    } catch {
-                        try? manager.moveItem(at: backupURL, to: fileURL)
-                        throw error
-                    }
-                }
+                try TrimBackups.replace(fileURL, with: trimmedURL)
                 TrimBackups.recordTrim(of: fileURL, range: range)
             }
         }.value
+    }
+
+    /// Trims each file to the range `rangeForDuration` picks from its original's length, one after another. Files it
+    /// returns nil for are skipped as too short. Returns what to tell the user about the files that weren't trimmed.
+    @MainActor
+    static func trim(_ files: [FSFile],
+                     rangeForDuration: (TimeInterval) -> ClosedRange<TimeInterval>?,
+                     onProgress: @escaping @MainActor (Double) -> Void,
+                     onTrimmed: (FSFile) -> Void = { _ in }) async -> [String] {
+        var skippedCount = 0
+        var failures: [String] = []
+        for (index, file) in files.enumerated() {
+            do {
+                if let range = rangeForDuration(try await originalDuration(of: file)) {
+                    try await trim(file, to: range) { value in
+                        Task { @MainActor in
+                            onProgress((Double(index) + value) / Double(files.count))
+                        }
+                    }
+                    onTrimmed(file)
+                } else {
+                    skippedCount += 1
+                }
+            } catch {
+                failures.append("\(file.name): \(error.localizedDescription)")
+            }
+            onProgress(Double(index + 1) / Double(files.count))
+        }
+        let skipped = skippedCount > 0 ? [String(localized: "Trim.Paste.Skipped.\(skippedCount)")] : []
+        return skipped + failures
+    }
+
+    /// Where a trimmed video starts in its original, in seconds. The end is cut exactly but the start may move back to
+    /// a keyframe, so this measures back from the end.
+    private static func startOffset(of url: URL, in originalURL: URL,
+                                    trimmedTo range: ClosedRange<TimeInterval>?) async throws -> TimeInterval {
+        guard let range else { return 0 }
+        let duration = try await AVURLAsset(url: url).load(.duration).seconds
+        let originalDuration = try await AVURLAsset(url: originalURL).load(.duration).seconds
+        return max(min(range.upperBound, originalDuration) - duration, 0)
     }
 
     /// Puts the original back in place of the trimmed file.

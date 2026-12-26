@@ -8,16 +8,13 @@ public struct MarqueeText: View {
     public var leftFade: CGFloat
     public var rightFade: CGFloat
     public var startDelay: Double
-    public var alignment: Alignment
 
     @State private var animate = false
-    var isCompact = false
 
     public var body: some View {
         let stringWidth  = text.widthOfString(usingFont: font)
         let stringHeight = text.heightOfString(usingFont: font)
 
-        // Create our animations
         let animation = Animation
             .linear(duration: Double(stringWidth) / 30)
             .delay(startDelay)
@@ -26,7 +23,6 @@ public struct MarqueeText: View {
         let nullAnimation = Animation.linear(duration: 0)
 
         GeometryReader { geo in
-            // Decide if scrolling is needed
             let needsScrolling = (stringWidth > geo.size.width)
 
             ZStack {
@@ -39,7 +35,6 @@ public struct MarqueeText: View {
                         animation: animation,
                         nullAnimation: nullAnimation
                     )
-                    // force left alignment when scrolling
                     .frame(
                         minWidth: 0,
                         maxWidth: .infinity,
@@ -68,15 +63,14 @@ public struct MarqueeText: View {
                             maxWidth: .infinity,
                             minHeight: 0,
                             maxHeight: .infinity,
-                            alignment: alignment // use alignment only if not scrolling
+                            alignment: .topLeading
                         )
                 }
             }
             .onAppear {
-                // Trigger scrolling if needed
                 self.animate = needsScrolling
             }
-            .onChange(of: text) { newValue, _ in
+            .onChange(of: text) { _, newValue in
                 let newStringWidth = newValue.widthOfString(usingFont: font)
                 if newStringWidth > geo.size.width {
                     // Stop the old animation first
@@ -92,7 +86,6 @@ public struct MarqueeText: View {
             }
         }
         .frame(height: stringHeight)
-        .frame(maxWidth: isCompact ? stringWidth : nil)
         .onDisappear {
             self.animate = false
         }
@@ -161,23 +154,13 @@ public struct MarqueeText: View {
         font: UIFont,
         leftFade: CGFloat,
         rightFade: CGFloat,
-        startDelay: Double,
-        alignment: Alignment? = nil
+        startDelay: Double
     ) {
         self.text      = text
         self.font      = font
         self.leftFade  = leftFade
         self.rightFade = rightFade
         self.startDelay = startDelay
-        self.alignment = alignment ?? .topLeading
-    }
-}
-
-extension MarqueeText {
-    public func makeCompact(_ compact: Bool = true) -> Self {
-        var view = self
-        view.isCompact = compact
-        return view
     }
 }
 

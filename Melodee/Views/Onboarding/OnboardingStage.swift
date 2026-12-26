@@ -148,8 +148,7 @@ private struct OnboardingScene: View {
             .frame(width: tile.frame.width, height: tile.frame.height)
             .glassEffect(.regular.tint(tile.tint), in: shape)
             .glassEffectID("tile", in: glassNamespace)
-            .placed(in: tile.frame, angle: tile.angle)
-            .opacity(tile.opacity)
+            .placed(in: tile.frame)
     }
 
     private func row(_ row: OnboardingStageLayout.Row, index: Int) -> some View {
@@ -229,11 +228,10 @@ private struct OnboardingScene: View {
 }
 
 private extension View {
-    func placed(in frame: CGRect, angle: Double = 0.0, scale: CGSize = CGSize(width: 1.0, height: 1.0)) -> some View {
+    func placed(in frame: CGRect, scale: CGSize = CGSize(width: 1.0, height: 1.0)) -> some View {
         self
             .frame(width: max(frame.width, 0.0), height: max(frame.height, 0.0))
             .scaleEffect(scale)
-            .rotationEffect(.degrees(angle))
             .position(x: frame.midX, y: frame.midY)
     }
 }

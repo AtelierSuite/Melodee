@@ -62,7 +62,7 @@ extension FilesystemManager {
                 }
                 do {
                     try move(rename, to: rename.targetURL)
-                    result.renamedPaths[BatchRenamePlanner.normalizedPath(rename.originalPath)] =
+                    result.renamedPaths[Self.normalizedPath(rename.originalPath)] =
                         rename.targetURL.path(percentEncoded: false)
                 } catch {
                     fail(rename, with: error)
@@ -101,34 +101,45 @@ extension FilesystemManager {
         return result
     }
 
-    /// Rewrites playlists under `rootURL` that refer to files which have been renamed.
-    func updatePlaylists(in rootURL: URL, renamedPaths: [String: String]) {
-        guard !renamedPaths.isEmpty,
+    /// Rewrites playlists under `rootURL` after files or folders, including playlists themselves, were renamed or moved.
+    /// `movedPaths` maps normalized old paths to new paths. Returns the playlists that couldn't be saved.
+    func updatePlaylists(in rootURL: URL, movedPaths: [String: String]) -> [BatchRenameFailure] {
+        guard !movedPaths.isEmpty,
               let enumerator = manager.enumerator(at: rootURL, includingPropertiesForKeys: nil) else {
-            return
+            return []
         }
+        var failures: [BatchRenameFailure] = []
+        let previousPaths = Dictionary(movedPaths.map { (Self.normalizedPath($0.value), $0.key) },
+                                       uniquingKeysWith: { first, _ in first })
         for case let playlistURL as URL in enumerator where PlaylistManager.isPlaylistFile(playlistURL) {
             guard var playlist = PlaylistManager.load(from: playlistURL) else { continue }
-            let directoryURL = PlaylistManager.directoryURL(for: playlistURL)
-            let normalizedDirectoryURL = URL(
-                filePath: BatchRenamePlanner.normalizedPath(directoryURL.path(percentEncoded: false))
-            )
+            let playlistPath = Self.normalizedPath(playlistURL.path(percentEncoded: false))
+            let previousPlaylistPath = Self.movedPath(for: playlistPath, in: previousPaths) ?? playlistPath
+            let directoryURL = PlaylistManager.directoryURL(for: URL(filePath: playlistPath))
+            let previousDirectoryURL = PlaylistManager.directoryURL(for: URL(filePath: previousPlaylistPath))
+            let hasMoved = directoryURL != previousDirectoryURL
             var isModified = false
             for index in playlist.files.indices {
-                let fileURL = directoryURL.appendingPathComponent(playlist.files[index].relativePath)
-                let key = BatchRenamePlanner.normalizedPath(fileURL.path(percentEncoded: false))
-                if let newPath = renamedPaths[key],
-                   let relativePath = PlaylistManager.relativePath(
-                    from: normalizedDirectoryURL,
-                    to: URL(filePath: BatchRenamePlanner.normalizedPath(newPath))
-                   ) {
-                    playlist.files[index].relativePath = relativePath
-                    isModified = true
-                }
+                let previousPath = Self.normalizedPath(previousDirectoryURL
+                    .appendingPathComponent(playlist.files[index].relativePath).path(percentEncoded: false))
+                let newPath = Self.movedPath(for: previousPath, in: movedPaths)
+                guard newPath != nil || hasMoved,
+                      let relativePath = PlaylistManager.relativePath(
+                        from: directoryURL,
+                        to: URL(filePath: Self.normalizedPath(newPath ?? previousPath))
+                      ), relativePath != playlist.files[index].relativePath else { continue }
+                playlist.files[index].relativePath = relativePath
+                isModified = true
             }
             if isModified {
-                PlaylistManager.save(playlist, to: playlistURL)
+                do {
+                    try PlaylistManager.save(playlist, to: playlistURL)
+                } catch {
+                    failures.append(BatchRenameFailure(fileName: playlistURL.lastPathComponent,
+                                                       reason: error.localizedDescription))
+                }
             }
         }
+        return failures
     }
 }

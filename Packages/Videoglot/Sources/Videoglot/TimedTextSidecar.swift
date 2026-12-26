@@ -19,6 +19,10 @@ public struct SidecarTimedTextFile: Identifiable, Hashable, Sendable {
         self.variantLabel = variantLabel
     }
 
+    private var hasSuffix: Bool {
+        languageCode != nil || variantLabel != nil
+    }
+
     /// A readable label describing the sidecar's language/variant and format.
     public var displayName: String {
         var parts: [String] = []
@@ -77,11 +81,14 @@ public struct SidecarTimedTextFile: Identifiable, Hashable, Sendable {
             if lhs.format.isLyrics != rhs.format.isLyrics {
                 return !lhs.format.isLyrics
             }
+            if lhs.hasSuffix != rhs.hasSuffix {
+                return !lhs.hasSuffix
+            }
             return lhs.url.lastPathComponent.localizedStandardCompare(rhs.url.lastPathComponent) == .orderedAscending
         }
     }
 
-    /// Suggests a sidecar file URL next to `videoURL` for saving a new track.
+    /// Suggests an unused sidecar file URL next to `videoURL` for saving a new track.
     public static func suggestedURL(
         for videoURL: URL,
         format: TimedTextFormat,
@@ -97,8 +104,14 @@ public struct SidecarTimedTextFile: Identifiable, Hashable, Sendable {
             let safe = title.replacingOccurrences(of: "/", with: "-").replacingOccurrences(of: ":", with: "-")
             components.append(safe)
         }
-        let fileName = components.joined(separator: ".") + "." + format.fileExtension
-        return directory.appendingPathComponent(fileName)
+        let baseName = components.joined(separator: ".")
+        var url = directory.appendingPathComponent("\(baseName).\(format.fileExtension)")
+        var number = 2
+        while FileManager.default.fileExists(atPath: url.path(percentEncoded: false)) {
+            url = directory.appendingPathComponent("\(baseName).\(number).\(format.fileExtension)")
+            number += 1
+        }
+        return url
     }
 
     /// Parses suffixes such as `en`, `ja`, `zh-Hans`, `en.forced`, or `Commentary`.

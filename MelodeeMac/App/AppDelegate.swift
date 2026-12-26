@@ -224,9 +224,10 @@ extension AppDelegate: NSMenuItemValidation {
             }
             return player.canPlay
         case #selector(nextTrack(_:)):
-            return player.canGoToNextTrack
+            // Leaves Command-Left and Command-Right to text being edited
+            return player.canGoToNextTrack && !(NSApp.keyWindow?.firstResponder is NSText)
         case #selector(previousTrack(_:)):
-            return player.canGoToPreviousTrack
+            return player.canGoToPreviousTrack && !(NSApp.keyWindow?.firstResponder is NSText)
         case #selector(setRepeatMode(_:)):
             menuItem.state = (menuItem.representedObject as? String) == player.repeatMode.rawValue ? .on : .off
         case #selector(setSkipButtonMode(_:)):

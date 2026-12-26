@@ -140,10 +140,8 @@ struct NowPlayingView: View {
             }
         }
         .onChange(of: mediaPlayer.currentlyPlayingID, { _, _ in
-            Task {
-                setAlbumArt()
-                previousQueueID = mediaPlayer.currentlyPlayingID
-            }
+            setAlbumArt()
+            previousQueueID = mediaPlayer.currentlyPlayingID
         })
         .onChange(of: mediaPlayer.metadataRefreshTrigger, { _, _ in
             setAlbumArt()

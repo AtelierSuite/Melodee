@@ -79,10 +79,7 @@ extension MacPlayer {
         if videoFileChangedOnDisk, let currentIndex {
             let resumeTime = playbackTime?.currentTime
             let wasPlaying = isPlaying
-            play(at: currentIndex)
-            if let resumeTime, resumeTime > 0 {
-                seek(to: resumeTime)
-            }
+            play(at: currentIndex, from: resumeTime)
             if !wasPlaying {
                 pause()
             }

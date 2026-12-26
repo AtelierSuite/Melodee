@@ -45,13 +45,11 @@ class ExternalFoldersManager {
     func loadBookmarks() {
         guard let data = UserDefaults.standard.data(forKey: storageKey),
               let decoded = try? JSONDecoder().decode([ExternalFolderBookmark].self, from: data) else {
-            // Migrate from old single bookmark if present
             migrateOldBookmark()
             return
         }
         bookmarks = decoded
 
-        // Start accessing all bookmarked resources
         for bookmark in bookmarks {
             _ = resolveBookmark(bookmark)
         }
@@ -77,10 +75,10 @@ class ExternalFoldersManager {
                 relativeTo: nil
             )
             // Don't add duplicates
-            if let existing = bookmarks.first(where: { $0.name == url.lastPathComponent }) {
-                if resolvedURLs[existing.id] == nil {
-                    resolvedURLs[existing.id] = url
-                }
+            let path = FilesystemManager.lockPath(for: url)
+            if let existing = bookmarks.first(where: { bookmark in
+                (resolvedURLs[bookmark.id] ?? resolveBookmark(bookmark)).map(FilesystemManager.lockPath) == path
+            }) {
                 return existing
             }
             let bookmark = ExternalFolderBookmark(
@@ -132,7 +130,6 @@ class ExternalFoldersManager {
                 bookmarkDataIsStale: &isStale
             )
             if isStale {
-                // Refresh bookmark data
                 if let newData = try? url.bookmarkData(
                     options: Self.bookmarkCreationOptions,
                     includingResourceValuesForKeys: nil,

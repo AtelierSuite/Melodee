@@ -8,13 +8,9 @@ class FilesystemManager {
     @ObservationIgnored let manager = FileManager.default
     @ObservationIgnored var directory: URL?
 
-    var storageLocation: StorageLocation = .local
-
     @ObservationIgnored var documentsDirectoryURL: URL?
     @ObservationIgnored var cloudDocumentsDirectoryURL: URL?
-    @ObservationIgnored var externalDirectoryURL: URL?
 
-    var files: [any FilesystemObject] = []
     var extractionProgress: Progress?
 
     init() {
@@ -37,16 +33,12 @@ class FilesystemManager {
         debugPrint("Enumerating files in '\(url == nil ? directory?.absoluteString ?? "": url?.absoluteString ?? "")'.")
         do {
             if let directory = (url == nil ? directory : url), directoryOrFileExists(at: directory) {
-                // Determine if we're at the root directory
-                let isRootDirectory = (url == nil || url?.path == directory.path)
-
                 // Get contents of directory
                 let filesStaged: [any FilesystemObject] = try manager
                     .contentsOfDirectory(at: directory,
                                          includingPropertiesForKeys: [.isRegularFileKey, .isDirectoryKey],
                                          options: []).compactMap { url in
-                        // Hide .Trash directory when at root
-                        if isRootDirectory && url.hasDirectoryPath && url.lastPathComponent == ".Trash" {
+                        if url.hasDirectoryPath && url.lastPathComponent == ".Trash" {
                             return nil
                         }
 
@@ -62,12 +54,12 @@ class FilesystemManager {
                                                files: recursive ? files(in: url, recursive: true) : [])
                         } else {
                             // Get actual path for dataless files
-                            let fileURL: URL = fileURL(for: url)
+                            let fileURL = Self.fileURL(for: url)
                             var file = FSFile(name: fileURL.deletingPathExtension().lastPathComponent,
                                               extension: fileURL.pathExtension.lowercased(),
                                               path: fileURL.path,
                                               type: .notSet)
-                            if let fileType = fileType(for: fileURL) {
+                            if let fileType = Self.fileType(for: fileURL) {
                                 file.type = fileType
                                 return file
                             } else {
@@ -129,7 +121,8 @@ class FilesystemManager {
         }
     }
 
-    func fileURL(for url: URL) -> URL {
+    /// The file a listed URL stands for, given the placeholder (`.Name.icloud`) iCloud Drive leaves for evicted files.
+    static func fileURL(for url: URL) -> URL {
         var fileName: String = url.lastPathComponent
         if fileName.hasPrefix(".") && fileName.hasSuffix(".icloud") {
             let fromIndex = fileName.index(fileName.startIndex, offsetBy: 1)
@@ -139,19 +132,11 @@ class FilesystemManager {
         return url.deletingLastPathComponent().appending(path: fileName)
     }
 
-    func fileType(for url: URL) -> FileType? {
+    static func fileType(for url: URL) -> FileType? {
         let fileExtension = url.pathExtension.lowercased()
-        if FilesystemManager.audioExtensions.contains(fileExtension) { return .audio }
-        if FilesystemManager.isVideoExtension(fileExtension) { return .video }
-        switch fileExtension {
-        case "png", "jpg", "jpeg", "tif", "tiff", "heic": return .image
-        case "txt": return .text
-        case "pdf": return .pdf
-        case "zip": return .zip
-        case "mpl": return .playlist
-        case "icloud": return fileType(for: url.deletingPathExtension())
-        default: return nil
-        }
+        if fileExtension == "icloud" { return fileType(for: url.deletingPathExtension()) }
+        let type = fileType(forExtension: fileExtension)
+        return type == .notSet ? nil : type
     }
 
     static func fileType(forExtension fileExtension: String) -> FileType {
@@ -191,17 +176,11 @@ class FilesystemManager {
         videoExtensions.contains(fileExtension) || extendedVideoExtensions.contains(fileExtension)
     }
 
-    func createDirectory(at directoryPath: String) {
-        let url = URL(fileURLWithPath: directoryPath)
-        if !directoryOrFileExists(at: url) {
-            do {
-                try FileManager.default.createDirectory(atPath: directoryPath,
-                                                        withIntermediateDirectories: true,
-                                                        attributes: nil)
-            } catch {
-                debugPrint("Error occurred while creating directory: \(error.localizedDescription)")
-            }
+    func createDirectory(at url: URL) throws {
+        guard !directoryOrFileExists(at: url) else {
+            throw CocoaError(.fileWriteFileExists, userInfo: [NSFilePathErrorKey: url.path(percentEncoded: false)])
         }
+        try manager.createDirectory(at: url, withIntermediateDirectories: true)
     }
 
     func createPlaceholders() {
@@ -229,39 +208,32 @@ class FilesystemManager {
         return FileManager.default.fileExists(atPath: url.path(percentEncoded: false))
     }
 
-    func rename(file: FSFile, newName: String) {
+    /// Returns the normalized old path mapped to the new path, or nothing if the name is the same.
+    func rename(file: FSFile, newName: String) throws -> [String: String] {
+        guard newName != file.name else { return [:] }
         let newPath = "\(file.containingFolderPath())\(newName).\(file.extension)"
-        do {
-            try manager.moveItem(atPath: file.path, toPath: newPath)
-            TrimBackups.moveBackup(from: file.path, to: newPath)
-        } catch {
-            debugPrint("Error occurred while renaming file: \(error.localizedDescription)")
-        }
+        try manager.moveItem(atPath: file.path, toPath: newPath)
+        TrimBackups.moveBackup(from: file.path, to: newPath)
+        return [Self.normalizedPath(file.path): newPath]
     }
 
-    func rename(directory: FSDirectory, newName: String) {
-        do {
-            try manager
-                .moveItem(atPath: directory.path,
-                          toPath: "\(directory.containingFolderPath())\(newName)/")
-        } catch {
-            debugPrint("Error occurred while renaming directory: \(error.localizedDescription)")
-        }
+    /// Returns the normalized old path mapped to the new path, or nothing if the name is the same.
+    func rename(directory: FSDirectory, newName: String) throws -> [String: String] {
+        guard newName != directory.name else { return [:] }
+        let newPath = "\(directory.containingFolderPath())\(newName)"
+        try manager.moveItem(atPath: directory.path, toPath: newPath)
+        return [Self.normalizedPath(directory.path): newPath]
     }
 
     func extractFiles(file: FSFile,
-                      encoding: String.Encoding = .shiftJIS,
                       onProgressUpdate: @escaping @Sendable () -> Void,
                       onError: @escaping @Sendable (String) -> Void,
                       onCompletion: @escaping @Sendable () -> Void) {
         let destinationURL = URL(filePath: file.path).deletingPathExtension()
         let destinationDirectory = destinationURL.path().removingPercentEncoding ?? destinationURL.path()
-        debugPrint("Attempting to create directory \(destinationDirectory)...")
-        createDirectory(at: destinationDirectory)
         debugPrint("Attempting to extract ZIP to \(destinationDirectory)...")
         extractionProgress = Progress()
         let extractionProgressRef = extractionProgress
-        nonisolated(unsafe) let managerRef = self
         DispatchQueue.global(qos: .background).async {
             let observation = extractionProgressRef?.observe(\.fractionCompleted) { _, _ in
                 DispatchQueue.main.async {
@@ -269,35 +241,37 @@ class FilesystemManager {
                 }
             }
             do {
-                try FileManager().unzipItem(at: URL(filePath: file.path),
+                let sourceURL = URL(filePath: file.path)
+                try FileManager().createDirectory(atPath: destinationDirectory, withIntermediateDirectories: true)
+                try FileManager().unzipItem(at: sourceURL,
                                             to: URL(filePath: destinationDirectory),
                                             skipCRC32: true,
                                             progress: extractionProgressRef,
-                                            pathEncoding: encoding)
+                                            pathEncoding: Self.pathEncoding(forZIPAt: sourceURL))
                 DispatchQueue.main.async {
                     onCompletion()
                 }
             } catch {
                 if !(extractionProgressRef?.isCancelled ?? false) {
                     debugPrint("Error occurred while extracting ZIP: \(error.localizedDescription)")
-                    if encoding == .shiftJIS {
-                        debugPrint("Attempting extraction with UTF-8...")
-                        managerRef.extractFiles(file: file,
-                                                encoding: .utf8,
-                                                onProgressUpdate: onProgressUpdate,
-                                                onError: onError,
-                                                onCompletion: onCompletion)
-                    } else {
-                        DispatchQueue.main.async {
-                            onError(error.localizedDescription)
-                        }
+                    DispatchQueue.main.async {
+                        onError(error.localizedDescription)
                     }
                 } else {
                     debugPrint("ZIP extraction cancelled!")
+                    DispatchQueue.main.async {
+                        onCompletion()
+                    }
                 }
             }
             observation?.invalidate()
         }
+    }
+
+    /// Many tools write UTF-8 names without flagging them, so names count as Shift-JIS only when they aren't valid UTF-8.
+    private static func pathEncoding(forZIPAt url: URL) throws -> String.Encoding {
+        let archive = try Archive(url: url, accessMode: .read, pathEncoding: nil)
+        return archive.allSatisfy { !$0.path(using: .utf8).isEmpty } ? .utf8 : .shiftJIS
     }
 
     /// A file for a URL dropped into the app, if Melodee recognizes its type.
@@ -405,14 +379,10 @@ class FilesystemManager {
         return path == parentPath || path.hasPrefix(parentPath + "/")
     }
 
-    func delete(_ file: any FilesystemObject) {
-        do {
-            try manager.removeItem(atPath: file.path)
-            if file is FSFile {
-                TrimBackups.deleteBackup(for: URL(filePath: file.path))
-            }
-        } catch {
-            debugPrint("Error occurred while deleting file: \(error.localizedDescription)")
+    func delete(_ file: any FilesystemObject) throws {
+        try manager.removeItem(atPath: file.path)
+        if file is FSFile {
+            TrimBackups.deleteBackup(for: URL(filePath: file.path))
         }
     }
 }

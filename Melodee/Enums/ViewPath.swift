@@ -6,5 +6,4 @@ enum ViewPath: Hashable {
     case textViewer(file: FSFile)
     case pdfViewer(file: FSFile)
     case playlistViewer(file: FSFile, scopeRootURL: URL)
-    case moreAttributions
 }

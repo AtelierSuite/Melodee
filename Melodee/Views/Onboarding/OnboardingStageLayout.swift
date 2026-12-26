@@ -7,8 +7,6 @@ struct OnboardingStageLayout {
         var tint: Color
         var symbol: String
         var symbolColor: Color
-        var angle: Double
-        var opacity: Double
     }
 
     struct Bar {
@@ -54,35 +52,23 @@ struct OnboardingStageLayout {
 
     var tile: Tile {
         switch feature {
-        case .music:
-            Tile(
-                frame: CGRect(x: 24.0, y: midY - 52.0, width: 104.0, height: 104.0),
-                cornerRadius: 22.0, tint: .clear, symbol: "music.note",
-                symbolColor: .white, angle: 0.0, opacity: 1.0
-            )
         case .video:
             Tile(
                 frame: videoFrame,
                 cornerRadius: isInPictureInPicture ? 14.0 : 20.0, tint: .black.opacity(0.35), symbol: "play.fill",
-                symbolColor: .white, angle: 0.0, opacity: 1.0
+                symbolColor: .white
             )
-        case .tags:
+        case .music, .tags, .trimming:
             Tile(
                 frame: CGRect(x: 24.0, y: midY - 50.0, width: 100.0, height: 100.0),
                 cornerRadius: 22.0, tint: .clear, symbol: "music.note",
-                symbolColor: .white, angle: 0.0, opacity: 1.0
-            )
-        case .trimming:
-            Tile(
-                frame: CGRect(x: midX - 26.0, y: -110.0, width: 52.0, height: 66.0),
-                cornerRadius: 10.0, tint: .white.opacity(0.6), symbol: "music.note",
-                symbolColor: OnboardingFeature.music.tint, angle: 0.0, opacity: 0.0
+                symbolColor: .white
             )
         case .files:
             Tile(
                 frame: CGRect(x: 24.0, y: midY - 50.0, width: 100.0, height: 100.0),
                 cornerRadius: 22.0, tint: OnboardingFeature.files.tint.opacity(0.35), symbol: "folder.fill",
-                symbolColor: .white, angle: 0.0, opacity: 1.0
+                symbolColor: .white
             )
         }
     }

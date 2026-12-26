@@ -14,15 +14,11 @@ struct ZoomableImageView: UIViewControllerRepresentable {
         let uiImage = UIImage(contentsOfFile: imagePath)
         let imageView = UIImageView(image: uiImage)
         if let uiImage = uiImage, let view = viewController.view {
-            // Configure image view
             imageView.contentMode = .scaleAspectFit
-            // Add image view to view controller
             view.addSubview(imageView)
             imageView.translatesAutoresizingMaskIntoConstraints = false
             imageView.pinEdges(to: view)
-            // Configure image view with zoom
             viewController.addZoombehavior(for: imageView, settings: .noZoomCancellingSettings)
-            // Configure Live Text for image view
             Task {
                 do {
                     let analyzerConfig = ImageAnalyzer.Configuration([.text, .machineReadableCode])

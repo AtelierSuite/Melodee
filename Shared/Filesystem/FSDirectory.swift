@@ -18,9 +18,4 @@ struct FSDirectory: FilesystemObject {
         let url = URL(filePath: path)
         return url.deletingLastPathComponent().path(percentEncoded: false)
     }
-
-    func containingFolderName() -> String {
-        let url = URL(filePath: containingFolderPath())
-        return url.lastPathComponent
-    }
 }

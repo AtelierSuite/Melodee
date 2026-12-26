@@ -306,13 +306,13 @@ struct CreateMelodeePlaylistIntent {
             } else {
                 throw MelodeeSiriError.playlistSaveFailed(name)
             }
-            savedURL = PlaylistManager.create(name: name, in: directoryURL, audioFiles: fsFiles)
+            savedURL = try? PlaylistManager.create(name: name, in: directoryURL, audioFiles: fsFiles)
         } else {
             let roots = SiriLibraryStore.shared.libraryRoots().map(\.url)
             guard !services.mediaPlayerManager.queue.isEmpty else {
                 throw MelodeeSiriError.queueEmpty
             }
-            savedURL = services.mediaPlayerManager.saveQueueAsPlaylist(named: name, rootDirectoryURLs: roots)
+            savedURL = try? services.mediaPlayerManager.saveQueueAsPlaylist(named: name, rootDirectoryURLs: roots)
         }
 
         guard let savedURL, let entity = MelodeeIOSSiriBridge.shared.playlistEntity(forURL: savedURL) else {
@@ -361,7 +361,11 @@ struct AddTracksToPlaylistIntent {
                 loaded.files.append(PlaylistFile(relativePath: relative))
             }
         }
-        PlaylistManager.save(loaded, to: url)
+        do {
+            try PlaylistManager.save(loaded, to: url)
+        } catch {
+            throw MelodeeSiriError.playlistSaveFailed(playlist.name)
+        }
         await MelodeeIOSSiriBridge.shared.reindexPlaylist(at: url)
         guard let updated = MelodeeIOSSiriBridge.shared.playlistEntity(forURL: url) else {
             throw MelodeeSiriError.playlistSaveFailed(playlist.name)

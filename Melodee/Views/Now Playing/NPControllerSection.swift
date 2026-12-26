@@ -302,7 +302,7 @@ struct NPControllerSection: View {
                 }
                 .foregroundStyle(.primary)
                 .accessibilityLabel(skipsByInterval ? "NowPlaying.SkipBackward" : "NowPlaying.PreviousTrack")
-                .disabled(!canUseTransportButton(canChangeTrack: mediaPlayer.canGoToPreviousTrack()))
+                .disabled(!mediaPlayer.canUseTransportButton(canChangeTrack: mediaPlayer.canGoToPreviousTrack()))
                 .clipShape(Circle())
                 Button {
                     if mediaPlayer.isPaused {
@@ -333,7 +333,7 @@ struct NPControllerSection: View {
                 }
                 .foregroundStyle(.primary)
                 .accessibilityLabel(skipsByInterval ? "NowPlaying.SkipForward" : "NowPlaying.NextTrack")
-                .disabled(!canUseTransportButton(canChangeTrack: mediaPlayer.canGoToNextTrack()))
+                .disabled(!mediaPlayer.canUseTransportButton(canChangeTrack: mediaPlayer.canGoToNextTrack()))
                 .clipShape(Circle())
             }
             Spacer()
@@ -346,13 +346,6 @@ struct NPControllerSection: View {
 
     /// Room for the 24 point control on each side.
     static let sideControlsWidth: CGFloat = 24.0
-
-    /// Whether a previous or next button does anything: it can always seek while held, and when tapped it
-    /// skips within the file or changes tracks.
-    func canUseTransportButton(canChangeTrack: Bool) -> Bool {
-        guard mediaPlayer.isPlaybackActive else { return false }
-        return mediaPlayer.supportsSeeking() || (!mediaPlayer.skipsByInterval() && canChangeTrack)
-    }
 
     var trackDetails: some View {
         VStack(alignment: .leading, spacing: 8.0) {

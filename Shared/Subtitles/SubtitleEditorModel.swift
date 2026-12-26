@@ -477,14 +477,10 @@ final class SubtitleEditorModel {
         document.sortCues()
     }
 
-    /// Marks the selected cue's end time to the current playhead and optionally advances to the next cue.
-    func markEndAtPlayhead(advanceToNext: Bool = false) {
+    func markEndAtPlayhead() {
         guard let index = selectedCueIndex else { return }
         let start = document.cues[index].startTime
         document.cues[index].endTime = max(start + 0.1, currentTime)
-        if advanceToNext, index + 1 < document.cues.count {
-            selectedCueID = document.cues[index + 1].id
-        }
     }
 
     /// One-tap live syncing: closes the current cue at the playhead and starts the next cue at the playhead.
@@ -529,13 +525,6 @@ final class SubtitleEditorModel {
     func updateCueText(id: UUID, text: String) {
         guard let index = document.cues.firstIndex(where: { $0.id == id }) else { return }
         document.cues[index].text = text
-    }
-
-    func updateCueTimes(id: UUID, start: TimeInterval, end: TimeInterval) {
-        guard let index = document.cues.firstIndex(where: { $0.id == id }) else { return }
-        document.cues[index].startTime = max(0, start)
-        document.cues[index].endTime = max(document.cues[index].startTime + 0.1, end)
-        document.sortCues()
     }
 
     /// Replaces cues by splitting pasted plain lyrics into lines so the user can time them against the video.
@@ -598,6 +587,10 @@ final class SubtitleEditorModel {
                 hasUnsavedChanges = false
                 savedNotice = videoURL.lastPathComponent
                 await discoverTracks()
+                // Track IDs change when the video is rewritten, and the new track is written last
+                if let written = embeddedTracks.last {
+                    activeSource = .embeddedTrack(written)
+                }
                 await configurePreviewPlayer()
                 return true
 

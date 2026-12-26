@@ -19,17 +19,11 @@ public enum TimedTextFormat: String, CaseIterable, Sendable, Hashable, Identifia
 
     /// Formats the editor can write as sidecar files.
     public var isWritableSidecar: Bool {
-        switch self {
-        case .srt, .vtt, .lrc: true
-        case .ass, .ssa: false
-        }
+        Self.writableSidecarFormats.contains(self)
     }
 
     /// Writable sidecar formats in presentation order.
     public static let writableSidecarFormats: [TimedTextFormat] = [.srt, .vtt, .lrc]
-
-    /// All sidecar file extensions recognized beside a video.
-    public static let sidecarExtensions: Set<String> = Set(allCases.map(\.fileExtension))
 
     public init?(fileExtension: String) {
         self.init(rawValue: fileExtension.lowercased())
@@ -58,17 +52,12 @@ public struct TimedTextCue: Identifiable, Hashable, Sendable, Codable {
     /// Whether this cue should be displayed at `time`.
     public func isActive(at time: TimeInterval) -> Bool {
         guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return false }
-        if endTime > startTime {
-            return time >= startTime && time < endTime
-        }
-        return false
+        return time >= startTime && time < endTime
     }
 
     /// Returns a copy whose bounds are clamped to non-negative, non-inverted times.
     public func normalized() -> TimedTextCue {
-        let clampedStart = max(0, startTime)
-        let clampedEnd = max(clampedStart, endTime)
-        return TimedTextCue(id: id, startTime: clampedStart, endTime: clampedEnd, text: text)
+        TimedTextCue(id: id, startTime: startTime, endTime: endTime, text: text)
     }
 }
 
@@ -100,15 +89,13 @@ public struct TimedTextDocument: Hashable, Sendable, Codable {
         self.unsyncedText = unsyncedText
     }
 
-    /// Whether this document has any timed cues.
     public var hasTimedCues: Bool {
         !cues.isEmpty
     }
 
     /// Cues active at `time`, in chronological order.
     public func activeCues(at time: TimeInterval) -> [TimedTextCue] {
-        guard !cues.isEmpty else { return [] }
-        return cues.filter { $0.isActive(at: time) }
+        cues.filter { $0.isActive(at: time) }
     }
 
     /// The combined display text active at `time`, or `nil` when no cue is active.
@@ -152,7 +139,6 @@ public struct TimedTextDocument: Hashable, Sendable, Codable {
         return cue
     }
 
-    /// Deletes all cues whose IDs are in `ids`.
     public mutating func deleteCues(ids: Set<UUID>) {
         cues.removeAll { ids.contains($0.id) }
     }

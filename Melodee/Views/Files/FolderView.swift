@@ -1,6 +1,5 @@
 import SFBAudioEngine
 import SwiftUI
-import TipKit
 
 struct FolderView: View {
 
@@ -19,7 +18,6 @@ struct FolderView: View {
     @State var currentDirectory: FSDirectory?
     @State var files: [any FilesystemObject] = []
     @State var state = FBState()
-    @State var isSelectingExternalDirectory = false
     @State var storageLocation: StorageLocation = .local
     @State var isCreatingPlaylist = false
     @State var isCreatingFolder = false
@@ -105,7 +103,6 @@ struct FolderView: View {
                     ContentUnavailableView.search(text: searchText)
                 }
             } else if files.count == 0 && currentDirectory == nil && state.isInitialLoadCompleted {
-                // Show ContentUnavailableView with button for root directories
                 if storageLocation == .local || storageLocation == .cloud {
                     ContentUnavailableView {
                         Label("FileBrowser.Tip.NoFiles.Title", systemImage: "questionmark.folder.fill")
@@ -136,7 +133,6 @@ struct FolderView: View {
                               message: "Alert.ExtractingZIP.Text",
                               percentage: $state.extractionPercentage) {
                     withAnimation(.easeOut.speed(2)) {
-                        state.isExtractionCancelling = true
                         fileManager.extractionProgress?.cancel()
                         state.extractionPercentage = 0
                         state.isExtractingZIP = false
@@ -178,9 +174,9 @@ struct FolderView: View {
             sortFiles()
             saveSortPreference()
         }
-        .fileBrowserAlerts(state: $state, refreshFiles: refreshFiles)
+        .fileBrowserAlerts(state: $state, refreshFiles: refreshFiles, itemsDidMove: itemsDidMove)
         .fileBrowserTrimActions(state: $state, refreshFiles: refreshFiles)
-        .tagEditorPresentation($state.tagEditorPresentation)
+        .tagEditorPresentation($state.tagEditorPresentation, onDismiss: refreshFiles)
         .subtitleEditorPresentation($state.subtitleEditorPresentation, onChange: refreshFiles)
         .sheet(item: $state.batchRenamePresentation) { presentation in
             BatchRenameView(
@@ -547,25 +543,35 @@ struct FolderView: View {
         }
         guard !libraryURLs.isEmpty else { return false }
         let result = FilesystemManager.move(libraryURLs, into: URL(fileURLWithPath: directory.path))
-        mediaPlayer.updateQueuedFilePaths(afterMoving: result.movedPaths)
+        itemsDidMove(result.movedPaths)
         refreshFiles()
         if let failure = result.failures.first {
-            state.errorText = failure.localizedDescription
-            state.isErrorAlertPresenting = true
+            state.showError(failure.localizedDescription)
         }
         return !result.movedPaths.isEmpty
+    }
+
+    /// Points playlists, the queue and saved play times at files and folders after they were renamed or moved.
+    func itemsDidMove(_ movedPaths: [String: String]) {
+        guard !movedPaths.isEmpty else { return }
+        let failures = fileManager.updatePlaylists(in: scopeRootURL(), movedPaths: movedPaths)
+        mediaPlayer.updateQueuedFilePaths(afterMoving: movedPaths)
+        if !failures.isEmpty {
+            state.showError(failures.map { "\($0.fileName): \($0.reason)" }.joined(separator: "\n"))
+        }
     }
 
     @ViewBuilder
     func fileRow(for file: FSFile) -> some View {
         switch file.type {
-        case .audio: FBAudioFileRow(file: file, layout: layout)
-        case .video: FBVideoFileRow(file: file, layout: layout)
-        case .image: FBImageFileRow(file: file, layout: layout)
-        case .text: FBTextFileRow(file: file, layout: layout)
-        case .pdf: FBPdfFileRow(file: file, layout: layout)
+        case .audio, .video: FBAudioFileRow(file: file, layout: layout)
+        case .image: FBNavigationFileRow(file: file, layout: layout, path: .imageViewer(file: file))
+        case .text: FBNavigationFileRow(file: file, layout: layout, path: .textViewer(file: file))
+        case .pdf: FBNavigationFileRow(file: file, layout: layout, path: .pdfViewer(file: file))
         case .zip: FBZipFileRow(file: file, layout: layout) { extractZIP(file: file) }
-        case .playlist: FBPlaylistFileRow(file: file, layout: layout, scopeRootURL: scopeRootURL())
+        case .playlist:
+            FBNavigationFileRow(file: file, layout: layout,
+                                path: .playlistViewer(file: file, scopeRootURL: scopeRootURL()))
         default: FBFileLabel(file: file, layout: layout)
         }
     }
@@ -590,7 +596,11 @@ struct FolderView: View {
         let trimmedName = newFolderName.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmedName.isEmpty else { return }
         let folderURL = currentDirectoryURL().appendingPathComponent(trimmedName, isDirectory: true)
-        fileManager.createDirectory(at: folderURL.path(percentEncoded: false))
+        do {
+            try fileManager.createDirectory(at: folderURL)
+        } catch {
+            state.showError(error.localizedDescription)
+        }
         newFolderName = ""
         refreshFiles()
     }
@@ -609,7 +619,11 @@ struct FolderView: View {
         case .cloud:
             return fileManager.cloudDocumentsDirectoryURL ?? FileManager.default.temporaryDirectory
         case .external:
-            return fileManager.directory ?? FileManager.default.temporaryDirectory
+            let directoryURL = currentDirectory.map { URL(fileURLWithPath: $0.path) } ?? fileManager.directory
+                ?? FileManager.default.temporaryDirectory
+            return externalFolders.resolvedURLs.values
+                .filter { FilesystemManager.isPath(directoryURL.path(percentEncoded: false), atOrInside: $0) }
+                .max { $0.pathComponents.count < $1.pathComponents.count } ?? directoryURL
         }
     }
 
@@ -677,6 +691,7 @@ struct FolderView: View {
             state.isInitialLoadCompleted = true
         }
         fileListRevision += 1
+        performSearch()
         pruneSelection()
         if isSelecting && selectableFiles().isEmpty {
             stopSelecting()
@@ -701,9 +716,7 @@ struct FolderView: View {
                     state.isExtractingZIP = false
                     state.errorText = error
                 }
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
-                    state.isErrorAlertPresenting = true
-                }
+                state.isErrorAlertPresenting = true
             }
         } onCompletion: {
             MainActor.assumeIsolated {
@@ -748,7 +761,6 @@ struct FolderView: View {
             $0.type != .playlist && $0.type != .audio
         }
 
-        // Build date cache for the date added sort option
         var dateCache: [String: Date] = [:]
         if state.sortOption == .dateAdded {
             for item in files {
@@ -774,7 +786,6 @@ struct FolderView: View {
         directories.sort(by: isOrderedBefore)
         playlists.sort(by: isOrderedBefore)
 
-        // Build tag cache for tag-based sort options
         // Skip evicted iCloud files to avoid triggering downloads that would freeze the UI
         var tagCache: [String: AudioFile] = [:]
         if state.sortOption != .fileName && state.sortOption != .dateAdded {
@@ -786,7 +797,6 @@ struct FolderView: View {
             }
         }
 
-        // Sort audio files by the selected sort option
         audioFiles.sort { lhs, rhs in
             guard let lhsFile = lhs as? FSFile, let rhsFile = rhs as? FSFile else {
                 return false
@@ -830,7 +840,6 @@ struct FolderView: View {
 
         otherFiles.sort(by: isOrderedBefore)
 
-        // Combine: folders > playlists > audio tracks > other files
         files = directories + playlists + audioFiles + otherFiles
     }
 

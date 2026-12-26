@@ -10,13 +10,13 @@ struct OnlineReleaseView: View {
     var identifiers: [String: Set<String>] = [:]
     var onApply: () -> Void
 
-    @AppStorage("OnlineLookup.Fields") var storedFields: String =
-        LookupField.defaultFields.map(\.rawValue).sorted().joined(separator: ",")
+    @AppStorage("OnlineLookup.Fields") var storedFields: String = LookupField.defaultStoredFields
     @State var detail: OnlineReleaseDetail?
     @State var matches: [LookupMatch] = []
     @State var isLoading: Bool = true
     @State var isApplying: Bool = false
     @State var showsApplyError: Bool = false
+    @State var showsArtworkError: Bool = false
 
     var body: some View {
         List {
@@ -37,7 +37,7 @@ struct OnlineReleaseView: View {
                 }
                 Section {
                     ForEach(LookupField.allCases.filter { $0.isAvailable(in: detail) }) { field in
-                        Toggle(isOn: binding(for: field)) {
+                        Toggle(isOn: $storedFields.includes(field)) {
                             Text(field.name)
                         }
                     }
@@ -65,6 +65,11 @@ struct OnlineReleaseView: View {
         }
         .alert("TagEditor.SaveFailed.Message", isPresented: $showsApplyError) {
             Button("Shared.OK", role: .cancel) { }
+        }
+        .alert("OnlineLookup.ArtworkFailed", isPresented: $showsArtworkError) {
+            Button("Shared.OK", role: .cancel) {
+                onApply()
+            }
         }
         .task {
             await load()
@@ -115,29 +120,13 @@ struct OnlineReleaseView: View {
             .frame(maxWidth: .infinity)
         }
         .buttonStyle(.borderedProminent)
-        .modifier(SaveButtonStyleModifier())
+        .glassEffect(.regular.interactive())
         .frame(minHeight: 56.0)
         .disabled(isApplying || selectedFields.isEmpty || !matches.contains { $0.trackID != nil })
     }
 
     var selectedFields: Set<LookupField> {
-        let fields = Set(storedFields.split(separator: ",").compactMap { LookupField(rawValue: String($0)) })
-        guard let detail else { return fields }
-        return fields.filter { $0.isAvailable(in: detail) }
-    }
-
-    func binding(for field: LookupField) -> Binding<Bool> {
-        Binding {
-            storedFields.split(separator: ",").contains { $0 == field.rawValue }
-        } set: { isOn in
-            var fields = Set(storedFields.split(separator: ",").map(String.init))
-            if isOn {
-                fields.insert(field.rawValue)
-            } else {
-                fields.remove(field.rawValue)
-            }
-            storedFields = fields.sorted().joined(separator: ",")
-        }
+        LookupField.fields(stored: storedFields, availableIn: detail)
     }
 
     func load() async {
@@ -158,28 +147,13 @@ struct OnlineReleaseView: View {
         guard let detail else { return }
         isApplying = true
         UIApplication.shared.isIdleTimerDisabled = true
-        let fields = selectedFields
-        var albumArt: Data?
-        if fields.contains(.albumArt), let url = detail.release.artworkURL {
-            albumArt = try? await LookupSource.data(from: url)
-        }
-        let artwork = albumArt
-        let tracks = Dictionary(uniqueKeysWithValues: detail.tracks.map { ($0.id, $0) })
-        let pairs = matches.compactMap { match in
-            match.trackID.flatMap { tracks[$0] }.map { (match.path, $0) }
-        }
-        let allApplied = await Task.detached(priority: .userInitiated) {
-            pairs.map { path, track in
-                detail.apply(track, fields: fields, albumArt: artwork, toFileAt: path)
-            }
-            .allSatisfy { $0 }
-        }.value
+        let result = await detail.apply(selectedFields, to: matches)
         UIApplication.shared.isIdleTimerDisabled = false
         isApplying = false
-        if allApplied {
-            onApply()
-        } else {
-            showsApplyError = true
+        switch result {
+        case .applied: onApply()
+        case .artworkFailed: showsArtworkError = true
+        case .someFilesFailed: showsApplyError = true
         }
     }
 }

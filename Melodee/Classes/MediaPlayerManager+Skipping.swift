@@ -7,6 +7,13 @@ extension MediaPlayerManager {
         return skipButtonMode.skipsByInterval(isSpokenWord: isCurrentFileSpokenWord)
     }
 
+    /// Whether a previous or next button does anything: it can always seek while held, and when tapped it
+    /// skips within the file or changes tracks.
+    func canUseTransportButton(canChangeTrack: Bool) -> Bool {
+        guard isPlaybackActive else { return false }
+        return supportsSeeking() || (!skipsByInterval() && canChangeTrack)
+    }
+
     func skipForward() {
         skip(by: SkipButtonMode.interval)
     }

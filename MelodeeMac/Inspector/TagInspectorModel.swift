@@ -41,7 +41,6 @@ final class TagInspectorModel {
     @ObservationIgnored private var wasDirty = false
     /// Called with the files whose tags were written, and whether the inspector should close.
     @ObservationIgnored var onSave: ((_ files: [FSFile], _ closesInspector: Bool) -> Void)?
-    /// Called when Cancel is clicked.
     @ObservationIgnored var onCancel: (() -> Void)?
     @ObservationIgnored var onDirtyChange: ((Bool) -> Void)?
 

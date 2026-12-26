@@ -4,32 +4,26 @@ import SwiftUI
 extension TagEditorView {
 
     func readAllTagData() async {
-        await MainActor.run {
-            withAnimation(.snappy.speed(2)) {
-                isReadingTags = true
-            }
+        withAnimation(.snappy.speed(2)) {
+            isReadingTags = true
         }
         let filesToRead = files
         let tagCombined = await Task.detached(priority: .userInitiated) {
             TagSnapshot.read(paths: filesToRead.map(\.path))
         }.value
 
-        await MainActor.run {
-            tagData = tagCombined.map { Tag(from: $0) } ?? Tag()
-            loadedTagData = tagData
-            isAlbumArtRemoved = false
-            withAnimation(.snappy.speed(2)) {
-                isReadingTags = false
-            }
+        tagData = tagCombined.map { Tag(from: $0) } ?? Tag()
+        loadedTagData = tagData
+        isAlbumArtRemoved = false
+        withAnimation(.snappy.speed(2)) {
+            isReadingTags = false
         }
     }
 
     func saveAllTagData() async -> Bool {
-        await MainActor.run {
-            withAnimation(.snappy.speed(2)) {
-                savedFileCount = 0
-                totalFileCount = files.count
-            }
+        withAnimation(.snappy.speed(2)) {
+            savedFileCount = 0
+            totalFileCount = files.count
         }
         let filesToSave = files
         let tagSnapshot = tagData
@@ -55,11 +49,9 @@ extension TagEditorView {
 
             while let saved = await group.next() {
                 allSaved = allSaved && saved
-                await MainActor.run {
-                    withAnimation(.snappy.speed(2)) {
-                        if saved {
-                            savedFileCount += 1
-                        }
+                withAnimation(.snappy.speed(2)) {
+                    if saved {
+                        savedFileCount += 1
                     }
                 }
                 _ = addNext()

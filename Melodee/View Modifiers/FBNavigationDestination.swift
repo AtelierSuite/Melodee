@@ -23,7 +23,6 @@ struct FileBrowserNavigationDestinations: ViewModifier {
                         fileManager: FilesystemManager(),
                         scopeRootURL: scopeRootURL
                     )
-                default: Color.clear
                 }
             })
     }

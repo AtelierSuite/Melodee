@@ -130,34 +130,13 @@ struct FileBrowserTrimActions: ViewModifier {
 
         Task {
             defer { UIApplication.shared.isIdleTimerDisabled = false }
-            var skippedCount = 0
-            var failures: [String] = []
-            for (index, file) in files.enumerated() {
-                guard let duration = try? await MediaTrimmer.originalDuration(of: file),
-                      let range = rangeForDuration(duration) else {
-                    skippedCount += 1
-                    continue
-                }
-                do {
-                    try await MediaTrimmer.trim(file, to: range) { value in
-                        Task { @MainActor in
-                            state.conversionProgress = (Double(index) + value) / Double(files.count)
-                        }
-                    }
-                    mediaPlayer.fileDidChangeOnDisk(atPath: file.path)
-                } catch {
-                    failures.append("\(file.name): \(error.localizedDescription)")
-                }
-                state.conversionProgress = Double(index + 1) / Double(files.count)
+            let messages = await MediaTrimmer.trim(files, rangeForDuration: rangeForDuration) {
+                state.conversionProgress = $0
+            } onTrimmed: { file in
+                mediaPlayer.fileDidChangeOnDisk(atPath: file.path)
             }
             state.isConverting = false
             refreshFiles()
-
-            var messages: [String] = []
-            if skippedCount > 0 {
-                messages.append(String(localized: "Trim.Paste.Skipped.\(skippedCount)"))
-            }
-            messages.append(contentsOf: failures)
             if !messages.isEmpty {
                 state.trimAlertMessage = messages.joined(separator: "\n")
             }

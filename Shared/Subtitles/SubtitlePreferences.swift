@@ -49,14 +49,17 @@ enum SubtitlePreferences {
         }
     }
 
+    static func savedTrackID(for filePath: String) -> String? {
+        perFileSelections()[fileKey(for: filePath)]
+    }
+
     /// Chooses the initial track for a newly opened video based on per-file history, then global preference.
     static func resolveInitialTrack(
         for filePath: String,
         availableTracks: [VideoSubtitleTrack]
     ) -> VideoSubtitleTrack? {
         guard !availableTracks.isEmpty else { return nil }
-        let key = fileKey(for: filePath)
-        if let saved = perFileSelections()[key] {
+        if let saved = savedTrackID(for: filePath) {
             if saved == offValue {
                 return nil
             }

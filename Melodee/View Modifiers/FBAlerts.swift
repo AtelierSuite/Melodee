@@ -2,11 +2,11 @@ import SwiftUI
 
 struct FileBrowserAlerts: ViewModifier {
 
-    @Environment(\.colorScheme) var colorScheme
     @Environment(FilesystemManager.self) var fileManager
 
     @Binding var state: FBState
     var refreshFiles: () -> Void
+    var itemsDidMove: ([String: String]) -> Void
 
     func body(content: Content) -> some View {
         content
@@ -14,8 +14,9 @@ struct FileBrowserAlerts: ViewModifier {
                 TextField("Shared.NewFileName", text: $state.newFileName)
                 Button("Shared.Change") {
                     if let fileBeingRenamed = state.fileBeingRenamed {
-                        fileManager.rename(file: fileBeingRenamed, newName: state.newFileName)
-                        refreshFiles()
+                        perform {
+                            itemsDidMove(try fileManager.rename(file: fileBeingRenamed, newName: state.newFileName))
+                        }
                     }
                 }
                 .disabled(state.newFileName == "")
@@ -27,9 +28,10 @@ struct FileBrowserAlerts: ViewModifier {
                 TextField("Shared.NewDirectoryName", text: $state.newDirectoryName)
                 Button("Shared.Change") {
                     if let directoryBeingRenamed = state.directoryBeingRenamed {
-                        fileManager.rename(directory: directoryBeingRenamed,
-                                                    newName: state.newDirectoryName)
-                        refreshFiles()
+                        perform {
+                            itemsDidMove(try fileManager.rename(directory: directoryBeingRenamed,
+                                                                newName: state.newDirectoryName))
+                        }
                     }
                 }
                 .disabled(state.newDirectoryName == "")
@@ -37,7 +39,7 @@ struct FileBrowserAlerts: ViewModifier {
                     state.directoryBeingRenamed = nil
                 }
             })
-            .alert("Alert.ExtractingZIP.Error.Title", isPresented: $state.isErrorAlertPresenting, actions: {
+            .alert("Alert.Error.Title", isPresented: $state.isErrorAlertPresenting, actions: {
                 Button("Shared.OK", role: .cancel) { }
             }, message: {
                 Text(verbatim: state.errorText)
@@ -45,8 +47,9 @@ struct FileBrowserAlerts: ViewModifier {
             .alert("Alert.DeleteFile.Title", isPresented: $state.isDeletingFileOrDirectory, actions: {
                 Button("Shared.Yes", role: .destructive) {
                     if let fileOrDirectoryBeingDeleted = state.fileOrDirectoryBeingDeleted {
-                        fileManager.delete(fileOrDirectoryBeingDeleted)
-                        refreshFiles()
+                        perform {
+                            try fileManager.delete(fileOrDirectoryBeingDeleted)
+                        }
                     }
                 }
                 Button("Shared.No", role: .cancel) {
@@ -71,10 +74,20 @@ struct FileBrowserAlerts: ViewModifier {
                 }
             }
     }
+
+    private func perform(_ change: () throws -> Void) {
+        do {
+            try change()
+        } catch {
+            state.showError(error.localizedDescription)
+        }
+        refreshFiles()
+    }
 }
 
 extension View {
-    func fileBrowserAlerts(state: Binding<FBState>, refreshFiles: @escaping () -> Void) -> some View {
-        self.modifier(FileBrowserAlerts(state: state, refreshFiles: refreshFiles))
+    func fileBrowserAlerts(state: Binding<FBState>, refreshFiles: @escaping () -> Void,
+                           itemsDidMove: @escaping ([String: String]) -> Void) -> some View {
+        self.modifier(FileBrowserAlerts(state: state, refreshFiles: refreshFiles, itemsDidMove: itemsDidMove))
     }
 }
