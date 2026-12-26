@@ -72,6 +72,23 @@ enum TrimBackups {
         try? FileManager.default.setAttributes([.modificationDate: Date.now], ofItemAtPath: url.path)
     }
 
+    /// Puts an edited copy in the file's place, keeping the file as the original unless it already has one.
+    static func replace(_ fileURL: URL, with editedURL: URL) throws {
+        let manager = FileManager.default
+        guard !hasBackup(for: fileURL) else {
+            _ = try manager.replaceItemAt(fileURL, withItemAt: editedURL)
+            return
+        }
+        let backupURL = backupURL(for: fileURL)
+        try manager.moveItem(at: fileURL, to: backupURL)
+        do {
+            try manager.moveItem(at: editedURL, to: fileURL)
+        } catch {
+            try? manager.moveItem(at: backupURL, to: fileURL)
+            throw error
+        }
+    }
+
     // MARK: Keeping originals with their files
 
     /// Moves the original along with a file that was renamed or moved.

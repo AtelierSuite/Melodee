@@ -97,21 +97,7 @@ enum MediaTrimmer {
             try FileLock.withLock(fileURL) {
                 // Tags come from the file as it is now, so edits made after an earlier trim are kept
                 copyTags(from: fileURL, to: trimmedURL)
-
-                let manager = FileManager.default
-                let backupURL = TrimBackups.backupURL(for: fileURL)
-                if TrimBackups.hasBackup(for: fileURL) {
-                    // Trimmed before: the original stays, and only the trimmed file is replaced
-                    _ = try manager.replaceItemAt(fileURL, withItemAt: trimmedURL)
-                } else {
-                    try manager.moveItem(at: fileURL, to: backupURL)
-                    do {
-                        try manager.moveItem(at: trimmedURL, to: fileURL)
-                    } catch {
-                        try? manager.moveItem(at: backupURL, to: fileURL)
-                        throw error
-                    }
-                }
+                try TrimBackups.replace(fileURL, with: trimmedURL)
                 TrimBackups.recordTrim(of: fileURL, range: range)
             }
         }.value

@@ -61,25 +61,16 @@ enum VideoSubtitleSaver {
         )
 
         try await Task.detached(priority: .userInitiated) {
-            let manager = FileManager.default
             try FileLock.withLock(videoURL) {
                 // Preserve any TagLib tags (title, artwork, lyrics, etc.) on the video container
                 copyTags(from: videoURL, to: stagedURL)
 
-                let backupURL = TrimBackups.backupURL(for: videoURL)
-                if TrimBackups.hasBackup(for: videoURL) {
-                    _ = try manager.replaceItemAt(videoURL, withItemAt: stagedURL)
-                } else {
-                    try manager.moveItem(at: videoURL, to: backupURL)
-                    do {
-                        try manager.moveItem(at: stagedURL, to: videoURL)
-                    } catch {
-                        try? manager.moveItem(at: backupURL, to: videoURL)
-                        throw error
-                    }
-                }
+                try TrimBackups.replace(videoURL, with: stagedURL)
                 // Restart the 30-day retention clock on the original backup
-                try? manager.setAttributes([.modificationDate: Date.now], ofItemAtPath: backupURL.path(percentEncoded: false))
+                try? FileManager.default.setAttributes(
+                    [.modificationDate: Date.now],
+                    ofItemAtPath: TrimBackups.backupURL(for: videoURL).path(percentEncoded: false)
+                )
             }
         }.value
     }
