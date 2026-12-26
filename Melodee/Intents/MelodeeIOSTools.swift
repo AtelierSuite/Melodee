@@ -361,7 +361,11 @@ struct AddTracksToPlaylistIntent {
                 loaded.files.append(PlaylistFile(relativePath: relative))
             }
         }
-        PlaylistManager.save(loaded, to: url)
+        do {
+            try PlaylistManager.save(loaded, to: url)
+        } catch {
+            throw MelodeeSiriError.playlistSaveFailed(playlist.name)
+        }
         await MelodeeIOSSiriBridge.shared.reindexPlaylist(at: url)
         guard let updated = MelodeeIOSSiriBridge.shared.playlistEntity(forURL: url) else {
             throw MelodeeSiriError.playlistSaveFailed(playlist.name)

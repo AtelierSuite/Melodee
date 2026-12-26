@@ -160,7 +160,7 @@ struct PlaylistDetailView: View {
                 if !trimmed.isEmpty, var updated = playlist {
                     updated.name = trimmed
                     playlist = updated
-                    PlaylistManager.save(updated, to: fileURL)
+                    try? PlaylistManager.save(updated, to: fileURL)
                 }
             }
         }
@@ -181,7 +181,7 @@ struct PlaylistDetailView: View {
                     var updated = playlist
                     updated.files = updatedFiles
                     self.playlist = updated
-                    PlaylistManager.save(updated, to: fileURL)
+                    try? PlaylistManager.save(updated, to: fileURL)
                     resolveFiles()
                 }
             }
@@ -214,7 +214,7 @@ struct PlaylistDetailView: View {
             updated.files.removeAll { $0.relativePath == item.playlistFile.relativePath }
         }
         playlist = updated
-        PlaylistManager.save(updated, to: fileURL)
+        try? PlaylistManager.save(updated, to: fileURL)
         resolveFiles()
     }
 
@@ -238,9 +238,9 @@ struct PlaylistDetailView: View {
     @ViewBuilder
     func playlistFileRow(for file: FSFile) -> some View {
         switch file.type {
-        case .image: FBImageFileRow(file: file)
-        case .text: FBTextFileRow(file: file)
-        case .pdf: FBPdfFileRow(file: file)
+        case .image: FBNavigationFileRow(file: file, path: .imageViewer(file: file))
+        case .text: FBNavigationFileRow(file: file, path: .textViewer(file: file))
+        case .pdf: FBNavigationFileRow(file: file, path: .pdfViewer(file: file))
         case .zip: ListFileRow(file: .constant(file))
         default: ListFileRow(file: .constant(file))
         }

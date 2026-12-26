@@ -8,21 +8,12 @@ struct Playlist: Codable {
         self.name = name
         self.files = files
     }
-
 }
 
 struct PlaylistFile: Codable, Identifiable, Hashable {
     var relativePath: String
 
     var id: String { relativePath }
-
-    var fileName: String {
-        URL(fileURLWithPath: relativePath).deletingPathExtension().lastPathComponent
-    }
-
-    var fileExtension: String {
-        URL(fileURLWithPath: relativePath).pathExtension.lowercased()
-    }
 
     func resolve(relativeTo baseURL: URL) -> FSFile? {
         let fileURL = baseURL.appendingPathComponent(relativePath)

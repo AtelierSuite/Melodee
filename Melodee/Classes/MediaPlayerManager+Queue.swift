@@ -44,8 +44,7 @@ extension MediaPlayerManager {
         } else {
             return nil
         }
-        return PlaylistManager.create(name: Self.availablePlaylistName(name, in: saveDirectoryURL),
-                                      in: saveDirectoryURL, audioFiles: files)
+        return PlaylistManager.create(name: name, in: saveDirectoryURL, audioFiles: files)
     }
 
     /// The deepest folder that contains every one of the given folders.
@@ -64,22 +63,5 @@ extension MediaPlayerManager {
         let path = url.standardizedFileURL.resolvingSymlinksInPath().pathComponents
         let directory = directoryURL.standardizedFileURL.resolvingSymlinksInPath().pathComponents
         return path.starts(with: directory)
-    }
-
-    /// The name with a number added if a playlist by that name is already in the folder,
-    /// so saving never replaces an existing playlist.
-    private static func availablePlaylistName(_ name: String, in directoryURL: URL) -> String {
-        func exists(_ candidate: String) -> Bool {
-            let url = directoryURL
-                .appendingPathComponent(candidate.replacingOccurrences(of: "/", with: "-"))
-                .appendingPathExtension(PlaylistManager.playlistExtension)
-            return FileManager.default.fileExists(atPath: url.path(percentEncoded: false))
-        }
-        guard exists(name) else { return name }
-        var number = 2
-        while exists("\(name) \(number)") {
-            number += 1
-        }
-        return "\(name) \(number)"
     }
 }

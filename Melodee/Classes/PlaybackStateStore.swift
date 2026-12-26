@@ -205,19 +205,24 @@ class PlaybackStateStore {
     /// Carries play times over to files that were renamed or moved.
     /// `newPath` returns the new location for a normalized absolute path, or nil if it didn't move.
     func movePlayTimes(_ newPath: (String) -> String?) {
-        var isModified = false
+        var movedEntries: [(oldKey: PlayTimeKey, entry: PersistedPlayTime)] = []
         for (key, entry) in playTimes {
             guard let oldPath = absolutePath(for: key),
                   let movedPath = newPath(FilesystemManager.normalizedPath(oldPath)) else { continue }
             let newKey = playTimeKey(for: movedPath)
             guard newKey != key else { continue }
-            playTimes[key] = nil
             var movedEntry = entry
             movedEntry.key = newKey
-            playTimes[newKey] = movedEntry
-            isModified = true
+            movedEntries.append((key, movedEntry))
         }
-        if isModified {
+        if !movedEntries.isEmpty {
+            // Remove every old key first, as files can take over each other's names
+            for (oldKey, _) in movedEntries {
+                playTimes[oldKey] = nil
+            }
+            for (_, entry) in movedEntries {
+                playTimes[entry.key] = entry
+            }
             writePlayTimes()
         }
         var isRecentlyPlayedModified = false

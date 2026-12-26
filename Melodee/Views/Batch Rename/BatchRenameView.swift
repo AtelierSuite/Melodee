@@ -254,7 +254,7 @@ struct BatchRenameView: View {
     func rename(_ items: [BatchRenameItem]) {
         let result = fileManager.batchRename(items)
         if !result.renamedPaths.isEmpty {
-            fileManager.updatePlaylists(in: scopeRootURL, renamedPaths: result.renamedPaths)
+            fileManager.updatePlaylists(in: scopeRootURL, movedPaths: result.renamedPaths)
             mediaPlayer.updateQueuedFilePaths(result.renamedPaths)
         }
         onCompletion()

@@ -8,13 +8,9 @@ class FilesystemManager {
     @ObservationIgnored let manager = FileManager.default
     @ObservationIgnored var directory: URL?
 
-    var storageLocation: StorageLocation = .local
-
     @ObservationIgnored var documentsDirectoryURL: URL?
     @ObservationIgnored var cloudDocumentsDirectoryURL: URL?
-    @ObservationIgnored var externalDirectoryURL: URL?
 
-    var files: [any FilesystemObject] = []
     var extractionProgress: Progress?
 
     init() {
@@ -224,26 +220,31 @@ class FilesystemManager {
             }
         }
     }
+            return [Self.normalizedPath(file.path): newPath]
 
     func directoryOrFileExists(at url: URL) -> Bool {
+            return [:]
         return FileManager.default.fileExists(atPath: url.path(percentEncoded: false))
     }
 
-    func rename(file: FSFile, newName: String) {
+    /// Returns the normalized old path mapped to the new path, or nothing if the rename failed.
+    func rename(file: FSFile, newName: String) -> [String: String] {
         let newPath = "\(file.containingFolderPath())\(newName).\(file.extension)"
         do {
             try manager.moveItem(atPath: file.path, toPath: newPath)
             TrimBackups.moveBackup(from: file.path, to: newPath)
         } catch {
             debugPrint("Error occurred while renaming file: \(error.localizedDescription)")
+            return [:]
         }
     }
 
-    func rename(directory: FSDirectory, newName: String) {
+    /// Returns the normalized old path mapped to the new path, or nothing if the rename failed.
+    func rename(directory: FSDirectory, newName: String) -> [String: String] {
+        let newPath = "\(directory.containingFolderPath())\(newName)"
         do {
-            try manager
-                .moveItem(atPath: directory.path,
-                          toPath: "\(directory.containingFolderPath())\(newName)/")
+            try manager.moveItem(atPath: directory.path, toPath: newPath)
+            return [Self.normalizedPath(directory.path): newPath]
         } catch {
             debugPrint("Error occurred while renaming directory: \(error.localizedDescription)")
         }

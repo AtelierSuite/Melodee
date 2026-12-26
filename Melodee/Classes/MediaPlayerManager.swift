@@ -993,7 +993,7 @@ class MediaPlayerManager: NSObject, AudioPlayer.Delegate {
         var updatedQueue = queue
         var isModified = false
         for index in updatedQueue.indices {
-            let key = BatchRenamePlanner.normalizedPath(updatedQueue[index].path)
+            let key = FilesystemManager.normalizedPath(updatedQueue[index].path)
             guard let newPath = renamedPaths[key] else { continue }
             let newURL = URL(filePath: newPath)
             updatedQueue[index].path = newPath

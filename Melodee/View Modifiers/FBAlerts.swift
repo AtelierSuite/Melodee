@@ -2,11 +2,11 @@ import SwiftUI
 
 struct FileBrowserAlerts: ViewModifier {
 
-    @Environment(\.colorScheme) var colorScheme
     @Environment(FilesystemManager.self) var fileManager
 
     @Binding var state: FBState
     var refreshFiles: () -> Void
+    var itemsDidMove: ([String: String]) -> Void
 
     func body(content: Content) -> some View {
         content
@@ -14,7 +14,7 @@ struct FileBrowserAlerts: ViewModifier {
                 TextField("Shared.NewFileName", text: $state.newFileName)
                 Button("Shared.Change") {
                     if let fileBeingRenamed = state.fileBeingRenamed {
-                        fileManager.rename(file: fileBeingRenamed, newName: state.newFileName)
+                        itemsDidMove(fileManager.rename(file: fileBeingRenamed, newName: state.newFileName))
                         refreshFiles()
                     }
                 }
@@ -27,8 +27,8 @@ struct FileBrowserAlerts: ViewModifier {
                 TextField("Shared.NewDirectoryName", text: $state.newDirectoryName)
                 Button("Shared.Change") {
                     if let directoryBeingRenamed = state.directoryBeingRenamed {
-                        fileManager.rename(directory: directoryBeingRenamed,
-                                                    newName: state.newDirectoryName)
+                        itemsDidMove(fileManager.rename(directory: directoryBeingRenamed,
+                                                        newName: state.newDirectoryName))
                         refreshFiles()
                     }
                 }
@@ -74,7 +74,8 @@ struct FileBrowserAlerts: ViewModifier {
 }
 
 extension View {
-    func fileBrowserAlerts(state: Binding<FBState>, refreshFiles: @escaping () -> Void) -> some View {
-        self.modifier(FileBrowserAlerts(state: state, refreshFiles: refreshFiles))
+    func fileBrowserAlerts(state: Binding<FBState>, refreshFiles: @escaping () -> Void,
+                           itemsDidMove: @escaping ([String: String]) -> Void) -> some View {
+        self.modifier(FileBrowserAlerts(state: state, refreshFiles: refreshFiles, itemsDidMove: itemsDidMove))
     }
 }

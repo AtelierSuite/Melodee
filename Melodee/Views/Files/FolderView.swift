@@ -1,6 +1,5 @@
 import SFBAudioEngine
 import SwiftUI
-import TipKit
 
 struct FolderView: View {
 
@@ -19,7 +18,6 @@ struct FolderView: View {
     @State var currentDirectory: FSDirectory?
     @State var files: [any FilesystemObject] = []
     @State var state = FBState()
-    @State var isSelectingExternalDirectory = false
     @State var storageLocation: StorageLocation = .local
     @State var isCreatingPlaylist = false
     @State var isCreatingFolder = false
@@ -178,7 +176,7 @@ struct FolderView: View {
             sortFiles()
             saveSortPreference()
         }
-        .fileBrowserAlerts(state: $state, refreshFiles: refreshFiles)
+        .fileBrowserAlerts(state: $state, refreshFiles: refreshFiles, itemsDidMove: itemsDidMove)
         .fileBrowserTrimActions(state: $state, refreshFiles: refreshFiles)
         .tagEditorPresentation($state.tagEditorPresentation)
         .subtitleEditorPresentation($state.subtitleEditorPresentation, onChange: refreshFiles)
@@ -547,25 +545,33 @@ struct FolderView: View {
         }
         guard !libraryURLs.isEmpty else { return false }
         let result = FilesystemManager.move(libraryURLs, into: URL(fileURLWithPath: directory.path))
-        mediaPlayer.updateQueuedFilePaths(afterMoving: result.movedPaths)
+        itemsDidMove(result.movedPaths)
         refreshFiles()
         if let failure = result.failures.first {
             state.errorText = failure.localizedDescription
             state.isErrorAlertPresenting = true
         }
         return !result.movedPaths.isEmpty
+    /// Points playlists, the queue and saved play times at files and folders after they were renamed or moved.
+    func itemsDidMove(_ movedPaths: [String: String]) {
+        guard !movedPaths.isEmpty else { return }
+        fileManager.updatePlaylists(in: scopeRootURL(), movedPaths: movedPaths)
+        mediaPlayer.updateQueuedFilePaths(afterMoving: movedPaths)
+    }
+
     }
 
     @ViewBuilder
     func fileRow(for file: FSFile) -> some View {
         switch file.type {
-        case .audio: FBAudioFileRow(file: file, layout: layout)
-        case .video: FBVideoFileRow(file: file, layout: layout)
-        case .image: FBImageFileRow(file: file, layout: layout)
-        case .text: FBTextFileRow(file: file, layout: layout)
-        case .pdf: FBPdfFileRow(file: file, layout: layout)
+        case .audio, .video: FBAudioFileRow(file: file, layout: layout)
+        case .image: FBNavigationFileRow(file: file, layout: layout, path: .imageViewer(file: file))
+        case .text: FBNavigationFileRow(file: file, layout: layout, path: .textViewer(file: file))
+        case .pdf: FBNavigationFileRow(file: file, layout: layout, path: .pdfViewer(file: file))
         case .zip: FBZipFileRow(file: file, layout: layout) { extractZIP(file: file) }
-        case .playlist: FBPlaylistFileRow(file: file, layout: layout, scopeRootURL: scopeRootURL())
+        case .playlist:
+            FBNavigationFileRow(file: file, layout: layout,
+                                path: .playlistViewer(file: file, scopeRootURL: scopeRootURL()))
         default: FBFileLabel(file: file, layout: layout)
         }
     }
@@ -609,7 +615,11 @@ struct FolderView: View {
         case .cloud:
             return fileManager.cloudDocumentsDirectoryURL ?? FileManager.default.temporaryDirectory
         case .external:
-            return fileManager.directory ?? FileManager.default.temporaryDirectory
+            let directoryURL = currentDirectory.map { URL(fileURLWithPath: $0.path) } ?? fileManager.directory
+                ?? FileManager.default.temporaryDirectory
+            return externalFolders.resolvedURLs.values
+                .filter { FilesystemManager.isPath(directoryURL.path(percentEncoded: false), atOrInside: $0) }
+                .max { $0.pathComponents.count < $1.pathComponents.count } ?? directoryURL
         }
     }
 

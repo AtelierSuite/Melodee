@@ -1,7 +1,6 @@
 import Foundation
 
-@Observable
-class PlaylistManager {
+enum PlaylistManager {
 
     static let playlistExtension = "mpl"
 
@@ -12,20 +11,18 @@ class PlaylistManager {
         return try? JSONDecoder().decode(Playlist.self, from: data)
     }
 
-    static func save(_ playlist: Playlist, to url: URL) {
+    static func save(_ playlist: Playlist, to url: URL) throws {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
-        guard let data = try? encoder.encode(playlist) else { return }
-        try? data.write(to: url, options: .atomic)
+        try encoder.encode(playlist).write(to: url, options: .atomic)
     }
 
     // MARK: - Create
 
+    /// Saves a new playlist, adding a number to its name if the folder already has one by that name.
     static func create(name: String, in directoryURL: URL, audioFiles: [FSFile]) -> URL {
-        let sanitizedName = name.replacingOccurrences(of: "/", with: "-")
-        let fileURL = directoryURL
-            .appendingPathComponent(sanitizedName)
-            .appendingPathExtension(playlistExtension)
+        let name = availableName(name, in: directoryURL)
+        let fileURL = fileURL(forName: name, in: directoryURL)
 
         let playlistFiles = audioFiles.compactMap { file -> PlaylistFile? in
             guard let relativePath = relativePath(
@@ -35,8 +32,27 @@ class PlaylistManager {
             return PlaylistFile(relativePath: relativePath)
         }
         let playlist = Playlist(name: name, files: playlistFiles)
-        save(playlist, to: fileURL)
+        try? save(playlist, to: fileURL)
         return fileURL
+    }
+
+    private static func fileURL(forName name: String, in directoryURL: URL) -> URL {
+        directoryURL
+            .appendingPathComponent(name.replacingOccurrences(of: "/", with: "-"))
+            .appendingPathExtension(playlistExtension)
+    }
+
+    private static func availableName(_ name: String, in directoryURL: URL) -> String {
+        func exists(_ candidate: String) -> Bool {
+            let path = fileURL(forName: candidate, in: directoryURL).path(percentEncoded: false)
+            return FileManager.default.fileExists(atPath: path) || FSFile.isEvicted(atPath: path)
+        }
+        guard exists(name) else { return name }
+        var number = 2
+        while exists("\(name) \(number)") {
+            number += 1
+        }
+        return "\(name) \(number)"
     }
 
     /// Computes a relative path from a directory to a file.
@@ -47,7 +63,6 @@ class PlaylistManager {
         let baseComponents = basePath.split(separator: "/", omittingEmptySubsequences: true)
         let targetComponents = targetPath.split(separator: "/", omittingEmptySubsequences: true)
 
-        // Find common prefix length
         var commonLength = 0
         while commonLength < baseComponents.count && commonLength < targetComponents.count
                 && baseComponents[commonLength] == targetComponents[commonLength] {
@@ -57,7 +72,6 @@ class PlaylistManager {
         // Number of ".." needed to go up from base
         let ups = baseComponents.count - commonLength
         var parts: [String] = Array(repeating: "..", count: ups)
-        // Append remaining target components
         parts.append(contentsOf: targetComponents[commonLength...].map(String.init))
 
         let result = parts.joined(separator: "/")
@@ -72,9 +86,5 @@ class PlaylistManager {
 
     static func isPlaylistFile(_ url: URL) -> Bool {
         url.pathExtension.lowercased() == playlistExtension
-    }
-
-    static func isPlaylistFile(_ file: FSFile) -> Bool {
-        file.extension.lowercased() == playlistExtension
     }
 }
