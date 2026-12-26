@@ -20,7 +20,7 @@ enum PlaylistManager {
     // MARK: - Create
 
     /// Saves a new playlist, adding a number to its name if the folder already has one by that name.
-    static func create(name: String, in directoryURL: URL, audioFiles: [FSFile]) -> URL {
+    static func create(name: String, in directoryURL: URL, audioFiles: [FSFile]) throws -> URL {
         let name = availableName(name, in: directoryURL)
         let fileURL = fileURL(forName: name, in: directoryURL)
 
@@ -32,7 +32,7 @@ enum PlaylistManager {
             return PlaylistFile(relativePath: relativePath)
         }
         let playlist = Playlist(name: name, files: playlistFiles)
-        try? save(playlist, to: fileURL)
+        try save(playlist, to: fileURL)
         return fileURL
     }
 

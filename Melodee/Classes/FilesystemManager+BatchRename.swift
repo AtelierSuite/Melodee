@@ -102,12 +102,13 @@ extension FilesystemManager {
     }
 
     /// Rewrites playlists under `rootURL` after files or folders, including playlists themselves, were renamed or moved.
-    /// `movedPaths` maps normalized old paths to new paths.
-    func updatePlaylists(in rootURL: URL, movedPaths: [String: String]) {
+    /// `movedPaths` maps normalized old paths to new paths. Returns the playlists that couldn't be saved.
+    func updatePlaylists(in rootURL: URL, movedPaths: [String: String]) -> [BatchRenameFailure] {
         guard !movedPaths.isEmpty,
               let enumerator = manager.enumerator(at: rootURL, includingPropertiesForKeys: nil) else {
-            return
+            return []
         }
+        var failures: [BatchRenameFailure] = []
         let previousPaths = Dictionary(movedPaths.map { (Self.normalizedPath($0.value), $0.key) },
                                        uniquingKeysWith: { first, _ in first })
         for case let playlistURL as URL in enumerator where PlaylistManager.isPlaylistFile(playlistURL) {
@@ -131,8 +132,14 @@ extension FilesystemManager {
                 isModified = true
             }
             if isModified {
-                try? PlaylistManager.save(playlist, to: playlistURL)
+                do {
+                    try PlaylistManager.save(playlist, to: playlistURL)
+                } catch {
+                    failures.append(BatchRenameFailure(fileName: playlistURL.lastPathComponent,
+                                                       reason: error.localizedDescription))
+                }
             }
         }
+        return failures
     }
 }

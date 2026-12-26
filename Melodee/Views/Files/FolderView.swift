@@ -555,8 +555,11 @@ struct FolderView: View {
     /// Points playlists, the queue and saved play times at files and folders after they were renamed or moved.
     func itemsDidMove(_ movedPaths: [String: String]) {
         guard !movedPaths.isEmpty else { return }
-        fileManager.updatePlaylists(in: scopeRootURL(), movedPaths: movedPaths)
+        let failures = fileManager.updatePlaylists(in: scopeRootURL(), movedPaths: movedPaths)
         mediaPlayer.updateQueuedFilePaths(afterMoving: movedPaths)
+        if !failures.isEmpty {
+            state.showError(failures.map { "\($0.fileName): \($0.reason)" }.joined(separator: "\n"))
+        }
     }
 
     @ViewBuilder

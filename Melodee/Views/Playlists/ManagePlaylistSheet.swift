@@ -8,11 +8,12 @@ struct ManagePlaylistSheet: View {
     var playlistDirectoryURL: URL
     var fileManager: FilesystemManager
     var existingFiles: [PlaylistFile]
-    var onSave: ([PlaylistFile]) -> Void
+    var onSave: ([PlaylistFile]) throws -> Void
 
     @State var allAudioFiles: [FSFile] = []
     @State var selectedPaths: Set<String> = []
     @State var isLoading: Bool = true
+    @State var errorText: String?
 
     var body: some View {
         NavigationStack {
@@ -32,10 +33,10 @@ struct ManagePlaylistSheet: View {
                 ToolbarItem(placement: .confirmationAction) {
                     Button(role: .confirm) {
                         saveChanges()
-                        dismiss()
                     }
                 }
             }
+            .errorAlert($errorText)
             .onAppear {
                 loadAllAudioFiles()
             }
@@ -72,6 +73,11 @@ struct ManagePlaylistSheet: View {
                   ) else { return nil }
             return PlaylistFile(relativePath: relativePath)
         }
-        onSave(keptFiles + addedFiles)
+        do {
+            try onSave(keptFiles + addedFiles)
+            dismiss()
+        } catch {
+            errorText = error.localizedDescription
+        }
     }
 }

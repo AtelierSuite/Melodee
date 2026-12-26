@@ -32,7 +32,7 @@ extension MediaPlayerManager {
     /// That folder must be inside one of `rootDirectoryURLs`, otherwise it's saved in the first of them.
     /// Returns where it was saved.
     @discardableResult
-    func saveQueueAsPlaylist(named name: String, rootDirectoryURLs: [URL]) -> URL? {
+    func saveQueueAsPlaylist(named name: String, rootDirectoryURLs: [URL]) throws -> URL? {
         let files = queue.filter { $0.isPlayableMedia() }
         guard !files.isEmpty else { return nil }
         let commonURL = Self.commonDirectory(of: files.map { URL(fileURLWithPath: $0.containingFolderPath()) })
@@ -44,7 +44,7 @@ extension MediaPlayerManager {
         } else {
             return nil
         }
-        return PlaylistManager.create(name: name, in: saveDirectoryURL, audioFiles: files)
+        return try PlaylistManager.create(name: name, in: saveDirectoryURL, audioFiles: files)
     }
 
     /// The deepest folder that contains every one of the given folders.

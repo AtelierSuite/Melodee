@@ -56,4 +56,9 @@ struct FBState {
 
     var sortOption: SortOption = .fileName
     var sortOrder: SortOrder = .ascending
+
+    mutating func showError(_ text: String) {
+        errorText = text
+        isErrorAlertPresenting = true
+    }
 }

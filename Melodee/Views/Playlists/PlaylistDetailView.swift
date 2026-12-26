@@ -14,6 +14,7 @@ struct PlaylistDetailView: View {
     @State var isRenamingPlaylist: Bool = false
     @State var editedPlaylistName: String = ""
     @State var isManagingFiles: Bool = false
+    @State var errorText: String?
 
     @State var heightOfTitle: CGFloat = 1.0
     @State var isTitleHidden: Bool = false
@@ -159,11 +160,11 @@ struct PlaylistDetailView: View {
                 let trimmed = editedPlaylistName.trimmingCharacters(in: .whitespacesAndNewlines)
                 if !trimmed.isEmpty, var updated = playlist {
                     updated.name = trimmed
-                    playlist = updated
-                    try? PlaylistManager.save(updated, to: fileURL)
+                    saveShowingError(updated)
                 }
             }
         }
+        .errorAlert($errorText)
         .navigationBarTitleDisplayMode(.inline)
         .toolbarBackground(.hidden, for: .navigationBar)
         .onAppear {
@@ -180,9 +181,7 @@ struct PlaylistDetailView: View {
                 ) { updatedFiles in
                     var updated = playlist
                     updated.files = updatedFiles
-                    self.playlist = updated
-                    try? PlaylistManager.save(updated, to: fileURL)
-                    resolveFiles()
+                    try save(updated)
                 }
             }
         }
@@ -213,9 +212,21 @@ struct PlaylistDetailView: View {
             let item = section[index]
             updated.files.removeAll { $0.relativePath == item.playlistFile.relativePath }
         }
+        saveShowingError(updated)
+    }
+
+    func save(_ updated: Playlist) throws {
+        try PlaylistManager.save(updated, to: fileURL)
         playlist = updated
-        try? PlaylistManager.save(updated, to: fileURL)
         resolveFiles()
+    }
+
+    func saveShowingError(_ updated: Playlist) {
+        do {
+            try save(updated)
+        } catch {
+            errorText = error.localizedDescription
+        }
     }
 
     func playAll() {

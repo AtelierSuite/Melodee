@@ -14,6 +14,7 @@ struct CreatePlaylistSheet: View {
     @State var selectedFiles: Set<String> = []
     @State var thumbnail: UIImage?
     @State var isLoading: Bool = true
+    @State var errorText: String?
     @FocusState var isNameFieldFocused: Bool
 
     var body: some View {
@@ -64,12 +65,12 @@ struct CreatePlaylistSheet: View {
                 ToolbarItem(placement: .confirmationAction) {
                     Button(role: .confirm) {
                         createPlaylist()
-                        dismiss()
                     }
                     .disabled(playlistName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
                               || selectedFiles.isEmpty)
                 }
             }
+            .errorAlert($errorText)
             .onAppear {
                 isNameFieldFocused = true
             }
@@ -91,12 +92,13 @@ struct CreatePlaylistSheet: View {
         guard !trimmedName.isEmpty else { return }
 
         let selected = allAudioFiles.filter { selectedFiles.contains($0.path) }
-        _ = PlaylistManager.create(
-            name: trimmedName,
-            in: saveDirectoryURL,
-            audioFiles: selected
-        )
-        onCreated()
+        do {
+            _ = try PlaylistManager.create(name: trimmedName, in: saveDirectoryURL, audioFiles: selected)
+            onCreated()
+            dismiss()
+        } catch {
+            errorText = error.localizedDescription
+        }
     }
 
     func loadThumbnail() async {
