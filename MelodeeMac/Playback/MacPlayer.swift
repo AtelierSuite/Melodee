@@ -188,7 +188,8 @@ final class MacPlayer: NSObject {
 
     // MARK: - Transport
 
-    func play(at index: Int) {
+    /// `startTime` applies to videos, which can only seek once VLC has opened them.
+    func play(at index: Int, from startTime: TimeInterval? = nil) {
         guard queue.indices.contains(index) else { return }
         currentIndex = index
         let file = queue[index]
@@ -199,7 +200,7 @@ final class MacPlayer: NSObject {
             audioPlayer.stop()
             let videoURL = URL(filePath: file.path)
             videoSize = nil
-            extendedVideoPlayer.play(url: videoURL, from: nil)
+            extendedVideoPlayer.play(url: videoURL, from: startTime)
             subtitleController.loadForExtendedPlayer(videoURL: videoURL, extendedPlayer: extendedVideoPlayer)
             startSubtitleTimer()
             notifyChange()

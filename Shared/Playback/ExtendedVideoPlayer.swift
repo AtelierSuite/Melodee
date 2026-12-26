@@ -4,10 +4,8 @@ import VLCKit
 
 #if canImport(UIKit)
 import UIKit
-typealias ExtendedVideoPlatformView = ExtendedVideoView
 #else
 import AppKit
-typealias ExtendedVideoPlatformView = ExtendedVideoView
 #endif
 
 /// Plays video files through VLCKit, which decodes formats AVPlayer
@@ -20,8 +18,8 @@ final class ExtendedVideoPlayer: NSObject {
 
     /// The view VLC draws video into. It is reused across files so it can stay in the view hierarchy.
     /// The player is created on the main thread along with the rest of the app's playback managers.
-    let videoView: ExtendedVideoPlatformView = MainActor.assumeIsolated {
-        let view = ExtendedVideoPlatformView()
+    let videoView: ExtendedVideoView = MainActor.assumeIsolated {
+        let view = ExtendedVideoView()
         #if canImport(UIKit)
         view.backgroundColor = .black
         view.isUserInteractionEnabled = false
@@ -108,14 +106,16 @@ final class ExtendedVideoPlayer: NSObject {
             return nil
         }
         knownLength = lengthMs / 1000
-        let currentMs = player.time.value?.doubleValue ?? 0
-        return (min(max(0, currentMs) / 1000, lengthMs / 1000), lengthMs / 1000)
+        let currentTime = pendingStartTime ?? (player.time.value?.doubleValue ?? 0) / 1000
+        return (min(max(0, currentTime), lengthMs / 1000), lengthMs / 1000)
     }
 
     /// Whether playback reached the end of the file and stopped.
     private(set) var hasFinished = false
     /// The file's length in seconds, kept once known because VLC resets its clock when playback ends.
     private var knownLength: TimeInterval?
+    /// Where to start once VLC can seek, as its `start-time` option makes its clock count from that point.
+    private var pendingStartTime: TimeInterval?
 
     /// Loads a file and starts playing it, optionally from a time in seconds.
     func play(url: URL, from startTime: TimeInterval?) {
@@ -123,9 +123,6 @@ final class ExtendedVideoPlayer: NSObject {
         guard let media = VLCMedia(url: url) else {
             onFailed?()
             return
-        }
-        if let startTime, startTime > 0 {
-            media.addOption(":start-time=\(startTime)")
         }
         let player = VLCMediaPlayer(library: Self.library)
         player.delegate = self
@@ -148,6 +145,7 @@ final class ExtendedVideoPlayer: NSObject {
         addedTextFiles = []
         hasFinished = false
         knownLength = nil
+        pendingStartTime = startTime.flatMap { $0 > 0 ? $0 : nil }
         playsWhenReady = true
         pendingMedia = media
         if parser.queue(media, options: .parse) != 0 {
@@ -239,8 +237,15 @@ final class ExtendedVideoPlayer: NSObject {
 
     func seek(to time: TimeInterval) {
         guard let player, player.isSeekable else { return }
+        pendingStartTime = nil
         player.time = VLCTime(number: NSNumber(value: Int64(time * 1000)))
         invalidatePictureInPicturePlaybackState()
+    }
+
+    private func seekToPendingStartTime() {
+        if let pendingStartTime {
+            seek(to: pendingStartTime)
+        }
     }
 
     /// Tells Picture in Picture to refresh its play state and progress.
@@ -428,6 +433,7 @@ extension ExtendedVideoPlayer: VLCMediaPlayerDelegate {
             switch newState {
             case .playing:
                 self.hasStartedPlaying = true
+                self.seekToPendingStartTime()
                 self.applyVolume()
                 self.invalidatePictureInPicturePlaybackState()
                 self.onPausedChanged?(false)
@@ -462,6 +468,7 @@ extension ExtendedVideoPlayer: VLCMediaPlayerDelegate {
         nonisolated(unsafe) weak let playerRef = self
         DispatchQueue.main.async {
             guard let self = playerRef, let player = self.player, !self.isStopRequested else { return }
+            self.seekToPendingStartTime()
             self.reportVideoSizeIfNeeded(for: player)
         }
     }
