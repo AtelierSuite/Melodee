@@ -5,7 +5,6 @@ public enum TimedTextCodec {
 
     // MARK: - Decoding
 
-    /// Reads and parses a timed-text file from disk.
     public static func parse(contentsOf url: URL) throws -> TimedTextDocument {
         let data = try Data(contentsOf: url)
         let format = TimedTextFormat(fileExtension: url.pathExtension) ?? detectFormat(from: data)
@@ -18,7 +17,6 @@ public enum TimedTextCodec {
         return parse(string: text, format: format)
     }
 
-    /// Parses a string as the given timed-text format.
     public static func parse(string: String, format: TimedTextFormat) -> TimedTextDocument {
         let normalized = stripBOM(string)
             .replacingOccurrences(of: "\r\n", with: "\n")
@@ -63,7 +61,6 @@ public enum TimedTextCodec {
         }
     }
 
-    /// Writes a timed-text document to disk as UTF-8.
     public static func write(_ document: TimedTextDocument, to url: URL, format: TimedTextFormat) throws {
         let output = serialize(document, as: format)
         try output.write(to: url, atomically: true, encoding: .utf8)
@@ -79,7 +76,7 @@ public enum TimedTextCodec {
             guard let arrowIndex = lines.firstIndex(where: { $0.contains("-->") }) else { continue }
             guard let (start, end) = parseTimestampRange(lines[arrowIndex]) else { continue }
             let bodyLines = lines[(arrowIndex + 1)...]
-                .map { stripHTMLTags($0) }
+                .map { stripAngleBracketTags($0) }
             let body = bodyLines.joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines)
             guard !body.isEmpty else { continue }
             cues.append(TimedTextCue(startTime: start, endTime: end, text: body))
@@ -159,7 +156,7 @@ public enum TimedTextCodec {
             guard !trimmed.isEmpty else { continue }
             let start = formatTimestamp(cue.startTime, separator: ".")
             let end = formatTimestamp(cue.endTime, separator: ".")
-            blocks.append("\(start) --> \(end)\n\(trimmed)")
+            blocks.append("\(start) --> \(end)\n\(escapeVTTText(trimmed))")
         }
         return blocks.joined(separator: "\n\n") + "\n"
     }
@@ -461,32 +458,23 @@ public enum TimedTextCodec {
         return blocks
     }
 
-    private static func stripHTMLTags(_ text: String) -> String {
-        stripAngleBracketTags(text)
-    }
-
     private static func stripVTTTags(_ text: String) -> String {
         stripAngleBracketTags(text)
-            .replacingOccurrences(of: "&amp;", with: "&")
             .replacingOccurrences(of: "&lt;", with: "<")
             .replacingOccurrences(of: "&gt;", with: ">")
             .replacingOccurrences(of: "&nbsp;", with: " ")
+            .replacingOccurrences(of: "&amp;", with: "&")
     }
 
+    private static func escapeVTTText(_ text: String) -> String {
+        text.replacingOccurrences(of: "&", with: "&amp;")
+            .replacingOccurrences(of: "<", with: "&lt;")
+            .replacingOccurrences(of: ">", with: "&gt;")
+    }
+
+    /// Removes formatting tags and inline timestamps, keeping any other `<` as text.
     private static func stripAngleBracketTags(_ text: String) -> String {
-        guard text.contains("<") else { return text }
-        var result = ""
-        var inTag = false
-        for char in text {
-            if char == "<" {
-                inTag = true
-            } else if char == ">", inTag {
-                inTag = false
-            } else if !inTag {
-                result.append(char)
-            }
-        }
-        return result
+        text.replacing(#/<(?:/?[A-Za-z][^<>]*|/|[0-9:.]+)>/#, with: "")
     }
 
     private static func stripBOM(_ text: String) -> String {
@@ -495,7 +483,9 @@ public enum TimedTextCodec {
 
     private static func decodeString(from data: Data) -> String {
         if let utf8 = String(data: data, encoding: .utf8) { return utf8 }
-        if let utf16 = String(data: data, encoding: .utf16) { return utf16 }
+        // Almost any bytes decode as UTF-16, so only trust it when the file says so
+        if data.starts(with: [0xFF, 0xFE]) || data.starts(with: [0xFE, 0xFF]),
+           let utf16 = String(data: data, encoding: .utf16) { return utf16 }
         if let shiftJIS = String(data: data, encoding: .shiftJIS) { return shiftJIS }
         if let win1252 = String(data: data, encoding: .windowsCP1252) { return win1252 }
         return String(decoding: data, as: UTF8.self)

@@ -19,12 +19,4 @@ struct VideoSubtitleTrack: Identifiable, Hashable, Sendable {
     let languageCode: String?
     let isLyrics: Bool
     let source: VideoSubtitleSource
-
-    /// Whether this track is rendered natively by VLCKit (rather than Melodee's overlay).
-    var isNativeEngineTrack: Bool {
-        switch source {
-        case .vlcTextTrack: true
-        case .sidecar, .embeddedLyrics: false
-        }
-    }
 }

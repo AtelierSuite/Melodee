@@ -342,7 +342,6 @@ struct OggAudio {
 
 // MARK: - Writing the stream
 
-/// Lays packets out on Ogg pages.
 struct OggWriter {
 
     /// Pages are closed once they hold this much, as libogg does.

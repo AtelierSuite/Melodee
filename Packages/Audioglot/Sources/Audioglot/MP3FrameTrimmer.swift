@@ -319,7 +319,6 @@ struct MP3Stream {
     }
 }
 
-/// An MPEG audio Layer III frame header.
 struct MP3FrameHeader: Equatable {
 
     enum Version: Equatable {

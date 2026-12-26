@@ -43,12 +43,22 @@ extension Videoglot {
     /// Video container extensions into which Melodee can embed `tx3g` subtitle tracks without re-encoding.
     public static let subtitleEmbeddableExtensions: Set<String> = ["mp4", "m4v", "mov"]
 
+    /// Links between tracks, such as a video and its chapters, that are kept when subtitles are embedded.
+    private static let preservedAssociations: [AVAssetTrack.AssociationType] = [
+        .chapterList, .timecode, .metadataReferent, .audioFallback, .forcedSubtitlesOnly, .selectionFollower
+    ]
+
     /// Lists embedded text/subtitle tracks in an AVFoundation-readable video container.
     public static func embeddedSubtitleTracks(in url: URL) async throws -> [EmbeddedSubtitleTrackInfo] {
         let asset = AVURLAsset(url: url)
         let textTracks = (try? await asset.loadTracks(withMediaType: .text)) ?? []
         let subtitleTracks = (try? await asset.loadTracks(withMediaType: .subtitle)) ?? []
-        let combined = textTracks + subtitleTracks
+        var chapterTrackIDs: Set<CMPersistentTrackID> = []
+        for track in (try? await asset.load(.tracks)) ?? [] {
+            let chapterTracks = (try? await track.loadAssociatedTracks(ofType: .chapterList)) ?? []
+            chapterTrackIDs.formUnion(chapterTracks.map(\.trackID))
+        }
+        let combined = (textTracks + subtitleTracks).filter { !chapterTrackIDs.contains($0.trackID) }
 
         var infos: [EmbeddedSubtitleTrackInfo] = []
         for (index, track) in combined.enumerated() {
@@ -161,7 +171,7 @@ extension Videoglot {
     }
 
     /// Writes a copy of `sourceURL` to `outputURL` with `document` embedded as a `tx3g` subtitle track.
-    /// Existing video, audio, and non-replaced subtitle tracks are copied losslessly without re-encoding.
+    /// Every other track is copied losslessly without re-encoding.
     public static func embedSubtitles(
         _ document: TimedTextDocument,
         into sourceURL: URL,
@@ -189,19 +199,14 @@ extension Videoglot {
         let writer = try AVAssetWriter(outputURL: outputURL, fileType: format.fileType)
         writer.metadata = (try? await asset.load(.metadata)) ?? []
 
-        // Wire up lossless passthrough for every existing track except the one being replaced.
+        // Replacing the video with a copy that lost a track would lose it for good, so fail if one can't be copied
         var passthroughPairs: [(AVAssetReaderTrackOutput, AVAssetWriterInput)] = []
-        for track in allTracks {
-            if let replacingTrackID, track.trackID == replacingTrackID {
-                continue
+        var inputs: [CMPersistentTrackID: AVAssetWriterInput] = [:]
+        for track in allTracks where track.trackID != replacingTrackID {
+            guard let formatHint = try await track.load(.formatDescriptions).first else { continue }
+            guard writer.canApply(outputSettings: nil, forMediaType: track.mediaType) else {
+                throw VideoglotError.incompatibleStreams(format)
             }
-            guard track.mediaType == .video || track.mediaType == .audio ||
-                  track.mediaType == .text || track.mediaType == .subtitle else {
-                continue
-            }
-            let descriptions = (try? await track.load(.formatDescriptions)) ?? []
-            guard let formatHint = descriptions.first else { continue }
-            guard writer.canApply(outputSettings: nil, forMediaType: track.mediaType) else { continue }
 
             let readerOutput = AVAssetReaderTrackOutput(track: track, outputSettings: nil)
             readerOutput.alwaysCopiesSampleData = false
@@ -211,6 +216,7 @@ extension Videoglot {
                 sourceFormatHint: formatHint
             )
             writerInput.expectsMediaDataInRealTime = false
+            writerInput.marksOutputTrackAsEnabled = try await track.load(.isEnabled)
             if track.mediaType == .video {
                 writerInput.transform = (try? await track.load(.preferredTransform)) ?? .identity
             }
@@ -218,10 +224,23 @@ extension Videoglot {
             writerInput.extendedLanguageTag = try? await track.load(.extendedLanguageTag)
             writerInput.metadata = (try? await track.load(.metadata)) ?? []
 
-            guard reader.canAdd(readerOutput), writer.canAdd(writerInput) else { continue }
+            guard reader.canAdd(readerOutput), writer.canAdd(writerInput) else {
+                throw VideoglotError.incompatibleStreams(format)
+            }
             reader.add(readerOutput)
             writer.add(writerInput)
             passthroughPairs.append((readerOutput, writerInput))
+            inputs[track.trackID] = writerInput
+        }
+        for track in allTracks {
+            guard let input = inputs[track.trackID] else { continue }
+            for type in preservedAssociations {
+                for associated in try await track.loadAssociatedTracks(ofType: type) {
+                    guard let associatedInput = inputs[associated.trackID],
+                          input.canAddTrackAssociation(withTrackOf: associatedInput, type: type.rawValue) else { continue }
+                    input.addTrackAssociation(withTrackOf: associatedInput, type: type.rawValue)
+                }
+            }
         }
 
         let (subtitleInput, textFormatDescription) = try makeSubtitleInput(for: document, videoSize: videoNaturalSize)
@@ -286,45 +305,47 @@ extension Videoglot {
         }
     }
 
-    /// Writes an MP4 holding only `document` as a `tx3g` subtitle track, timed for a video `duration` seconds long.
-    public static func writeSubtitleTrackFile(
-        _ document: TimedTextDocument,
-        duration: TimeInterval,
-        videoSize: CGSize,
-        to outputURL: URL
-    ) async throws {
-        guard !FileManager.default.fileExists(atPath: outputURL.path(percentEncoded: false)) else {
-            throw VideoglotError.outputExists(outputURL)
-        }
-        let writer = try AVAssetWriter(outputURL: outputURL, fileType: .mp4)
-        let (subtitleInput, textFormatDescription) = try makeSubtitleInput(for: document, videoSize: videoSize)
-        guard writer.canAdd(subtitleInput) else {
-            throw VideoglotError.subtitleWriteFailed
-        }
-        writer.add(subtitleInput)
-        guard writer.startWriting() else {
-            throw writer.error ?? VideoglotError.subtitleWriteFailed
-        }
-        writer.startSession(atSourceTime: .zero)
-
-        var sortedDoc = document
-        sortedDoc.sortCues()
-        let samples = buildTX3GSampleBuffers(
-            cues: sortedDoc.cues,
-            totalDuration: duration,
-            formatDescription: textFormatDescription
-        )
-        do {
-            try await writeSubtitleSamples(samples, to: subtitleInput)
-            await writer.finishWriting()
-            if writer.status != .completed {
-                throw writer.error ?? VideoglotError.subtitleWriteFailed
+    /// Embeds the subtitle tracks that `editedURL` has but `originalURL`, the file it was made from, doesn't into
+    /// `trimmedURL`, a new trim of the original. Returns the last file written, or `trimmedURL` if there were none.
+    ///
+    /// The offsets are the positions in the original, in seconds, at which the edited and trimmed files start.
+    public static func carryOverSubtitles(
+        from editedURL: URL,
+        startingAt editedOffset: TimeInterval,
+        missingFrom originalURL: URL,
+        into trimmedURL: URL,
+        startingAt trimmedOffset: TimeInterval
+    ) async throws -> URL {
+        let originals = try await subtitleDocuments(in: originalURL)
+        let added = try await subtitleDocuments(in: editedURL).filter { document in
+            !originals.contains { original in
+                original.languageCode == document.languageCode && original.title == document.title
+                    && Set(document.cues.map(\.text)).isSubset(of: original.cues.map(\.text))
             }
-        } catch {
-            writer.cancelWriting()
-            try? FileManager.default.removeItem(at: outputURL)
-            throw error
         }
+        let duration = try await AVURLAsset(url: trimmedURL).load(.duration).seconds
+        var resultURL = trimmedURL
+        for (index, document) in added.enumerated() {
+            var shifted = document
+            shifted.cues = document.cues.compactMap { cue in
+                let start = max(cue.startTime + editedOffset - trimmedOffset, 0)
+                let end = min(cue.endTime + editedOffset - trimmedOffset, duration)
+                return end > start ? TimedTextCue(startTime: start, endTime: end, text: cue.text) : nil
+            }
+            let outputURL = trimmedURL.deletingPathExtension()
+                .appendingPathExtension("subtitles\(index).\(trimmedURL.pathExtension)")
+            try await embedSubtitles(shifted, into: resultURL, outputURL: outputURL)
+            resultURL = outputURL
+        }
+        return resultURL
+    }
+
+    private static func subtitleDocuments(in url: URL) async throws -> [TimedTextDocument] {
+        var documents: [TimedTextDocument] = []
+        for track in try await embeddedSubtitleTracks(in: url) {
+            documents.append(try await extractEmbeddedSubtitles(from: url, trackID: track.trackID))
+        }
+        return documents
     }
 
     private static func makeSubtitleInput(

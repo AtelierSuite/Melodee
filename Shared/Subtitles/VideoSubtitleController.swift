@@ -27,10 +27,6 @@ final class VideoSubtitleController {
         return availableTracks.first { $0.id == selectedTrackID }
     }
 
-    var hasTracks: Bool {
-        !availableTracks.isEmpty
-    }
-
     /// Called whenever tracks change or selection changes (used by AppKit observers on Mac).
     @ObservationIgnored var onChange: (() -> Void)?
     @ObservationIgnored private weak var extendedVideoPlayer: ExtendedVideoPlayer?
@@ -38,7 +34,6 @@ final class VideoSubtitleController {
     @ObservationIgnored private var sidecarTracks: [VideoSubtitleTrack] = []
     @ObservationIgnored private var embeddedLyricsTrack: VideoSubtitleTrack?
     @ObservationIgnored private var embeddedLyricsDocument: TimedTextDocument?
-    @ObservationIgnored private var lastNonNilTrackID: String?
     @ObservationIgnored private var hasAppliedInitialSelection = false
     @ObservationIgnored private var lastKnownTime: TimeInterval = 0
     @ObservationIgnored private var loadTask: Task<Void, Never>?
@@ -85,7 +80,9 @@ final class VideoSubtitleController {
         guard tracks != vlcTracks else { return }
         vlcTracks = tracks
         // Re-evaluate initial selection once embedded tracks arrive if the user hasn't picked a track yet.
-        let shouldAutoSelect = !hasAppliedInitialSelection || selectedTrackID == nil
+        let rememberedID = videoURL.flatMap { SubtitlePreferences.savedTrackID(for: $0.path(percentEncoded: false)) }
+        let isRememberedTrackNew = rememberedID != selectedTrackID && tracks.contains { "vlc:\($0.id)" == rememberedID }
+        let shouldAutoSelect = !hasAppliedInitialSelection || selectedTrackID == nil || isRememberedTrackNew
         rebuildAvailableTracks(applyInitialPreference: shouldAutoSelect)
     }
 
@@ -103,36 +100,15 @@ final class VideoSubtitleController {
             self.sidecarTracks = resolvedSidecars
             self.setEmbeddedLyricsDocument(resolvedLyrics)
             self.rebuildAvailableTracks(applyInitialPreference: false)
-            if let currentSelection, self.availableTracks.contains(where: { $0.id == currentSelection }) {
+            if let currentSelection {
                 self.applySelection(currentSelection, persistPreference: false)
-            } else if let currentSelection {
-                // Previously selected sidecar may have been replaced; keep selection clean.
-                _ = currentSelection
-                self.applySelection(nil, persistPreference: false)
             }
         }
     }
 
     /// Clears all subtitle state when stopping or switching away from video.
     func clear() {
-        loadTask?.cancel()
-        loadTask = nil
-        videoURL = nil
-        extendedVideoPlayer = nil
-        removeRenderedFile()
-        vlcTracks = []
-        sidecarTracks = []
-        embeddedLyricsTrack = nil
-        embeddedLyricsDocument = nil
-        availableTracks = []
-        selectedTrackID = nil
-        lastNonNilTrackID = nil
-        activeDocument = nil
-        activeText = nil
-        unsyncedLyrics = nil
-        hasAppliedInitialSelection = false
-        lastKnownTime = 0
-        onChange?()
+        resetState(for: nil)
     }
 
     // MARK: - Selection & Playback Tick
@@ -140,17 +116,6 @@ final class VideoSubtitleController {
     /// Selects a subtitle or lyrics track by ID, or turns subtitles off when `trackID` is `nil`.
     func selectTrack(_ trackID: String?) {
         applySelection(trackID, persistPreference: true)
-    }
-
-    /// Turns subtitles off if active, or re-enables the last used / preferred track.
-    func toggleSubtitles() {
-        if selectedTrackID != nil {
-            selectTrack(nil)
-        } else if let lastNonNilTrackID, availableTracks.contains(where: { $0.id == lastNonNilTrackID }) {
-            selectTrack(lastNonNilTrackID)
-        } else if let first = availableTracks.first {
-            selectTrack(first.id)
-        }
     }
 
     /// Updates the displayed overlay cue for `currentTime`. Call periodically during video playback and after seeks.
@@ -170,7 +135,7 @@ final class VideoSubtitleController {
 
     // MARK: - Internal
 
-    private func resetState(for url: URL) {
+    private func resetState(for url: URL?) {
         loadTask?.cancel()
         loadTask = nil
         videoURL = url
@@ -182,7 +147,6 @@ final class VideoSubtitleController {
         embeddedLyricsDocument = nil
         availableTracks = []
         selectedTrackID = nil
-        lastNonNilTrackID = nil
         activeDocument = nil
         activeText = nil
         unsyncedLyrics = nil
@@ -212,7 +176,6 @@ final class VideoSubtitleController {
     private func rebuildAvailableTracks(applyInitialPreference: Bool) {
         var tracks: [VideoSubtitleTrack] = []
 
-        // 1. Embedded VLCKit text tracks
         for vlcTrack in vlcTracks {
             let title = Self.displayName(forVLCTrack: vlcTrack)
             tracks.append(VideoSubtitleTrack(
@@ -224,10 +187,8 @@ final class VideoSubtitleController {
             ))
         }
 
-        // 2. Sidecar subtitle and synced-lyrics files
         tracks.append(contentsOf: sidecarTracks)
 
-        // 3. Embedded lyrics
         if let embeddedLyricsTrack {
             tracks.append(embeddedLyricsTrack)
         }
@@ -249,9 +210,6 @@ final class VideoSubtitleController {
     private func applySelection(_ trackID: String?, persistPreference: Bool) {
         let track = trackID.flatMap { id in availableTracks.first { $0.id == id } }
         selectedTrackID = track?.id
-        if let id = track?.id {
-            lastNonNilTrackID = id
-        }
 
         if persistPreference, let videoURL {
             SubtitlePreferences.saveSelection(track, for: videoURL.path(percentEncoded: false))

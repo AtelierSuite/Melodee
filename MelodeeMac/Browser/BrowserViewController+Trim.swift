@@ -153,33 +153,13 @@ extension BrowserViewController {
         presentAsSheet(progressSheet)
         let activity = ProcessInfo.processInfo.beginActivity(options: .userInitiated, reason: "Trimming")
         Task {
-            var skippedCount = 0
-            var failures: [String] = []
-            for (index, file) in files.enumerated() {
-                guard let duration = try? await MediaTrimmer.originalDuration(of: file),
-                      let range = rangeForDuration(duration) else {
-                    skippedCount += 1
-                    continue
-                }
-                do {
-                    try await MediaTrimmer.trim(file, to: range) { value in
-                        Task { @MainActor in
-                            model.progress = (Double(index) + value) / Double(files.count)
-                        }
-                    }
-                } catch {
-                    failures.append("\(file.name): \(error.localizedDescription)")
-                }
-                model.progress = Double(index + 1) / Double(files.count)
+            let messages = await MediaTrimmer.trim(files, rangeForDuration: rangeForDuration) {
+                model.progress = $0
             }
             ProcessInfo.processInfo.endActivity(activity)
             dismiss(progressSheet)
             filesDidChange(files)
-            var messages: [String] = []
-            if skippedCount > 0 {
-                messages.append(String(localized: "Trim.Paste.Skipped.\(skippedCount)"))
-            }
-            showTrimMessages(messages + failures)
+            showTrimMessages(messages)
         }
     }
 
