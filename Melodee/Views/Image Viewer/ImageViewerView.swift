@@ -36,7 +36,7 @@ struct ImageViewerView: View {
                         .bold()
                         .padding([.leading, .trailing], 8.0)
                         .padding([.top, .bottom], 4.0)
-                        .adaptiveGlass()
+                        .glassEffect(.regular, in: .capsule)
                 }
             }
             .overlay {

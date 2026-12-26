@@ -1,6 +1,5 @@
 import Foundation
 import Prelude
-import SwiftUI
 
 struct FSFile: FilesystemObject {
 

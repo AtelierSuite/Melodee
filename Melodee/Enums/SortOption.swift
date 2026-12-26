@@ -1,5 +1,3 @@
-import Foundation
-
 enum SortOption: String, CaseIterable {
     case fileName
     case trackTitle

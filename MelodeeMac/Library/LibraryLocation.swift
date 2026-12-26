@@ -56,7 +56,6 @@ enum LibraryLocation: Hashable {
         }
     }
 
-    /// The library locations, then the folders added to the sidebar.
     @MainActor
     static var libraryLocations: [LibraryLocation] {
         MacServices.shared.fileManager.cloudDocumentsDirectoryURL == nil ? [.local] : [.local, .cloud]

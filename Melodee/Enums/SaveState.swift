@@ -1,5 +1,3 @@
-import Foundation
-
 enum SaveState {
     case notSaved
     case saving

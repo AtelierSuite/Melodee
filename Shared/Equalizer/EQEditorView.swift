@@ -8,10 +8,9 @@ struct EQEditorView: View {
 
     @State private var selectedBandID: Int?
 
-    init(bands: Binding<[EQBand]>, spectrum: [Float] = [], selectedBandID: Int? = nil) {
+    init(bands: Binding<[EQBand]>, spectrum: [Float] = []) {
         _bands = bands
         self.spectrum = spectrum
-        _selectedBandID = State(initialValue: selectedBandID)
     }
 
     var body: some View {

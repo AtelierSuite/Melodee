@@ -39,7 +39,6 @@ extension BrowserViewController: NSMenuDelegate {
             add("Browser.PlayLast", #selector(playTargetsLast(_:)))
             menu.addItem(.separator())
         }
-        // Track information can be edited when every file has tags Melodee can write
         if targets.allSatisfy({ $0.file?.isTaggableAudio() ?? false }) {
             let editItem = NSMenuItem(
                 title: MacText.shared(targets.count == 1 ? "Shared.EditTag.Single" : "Shared.EditTag.All"),
@@ -50,7 +49,6 @@ extension BrowserViewController: NSMenuDelegate {
             menu.addItem(editItem)
             menu.addItem(.separator())
         }
-        // Lyrics & Subtitles editor for a single video file
         if targets.count == 1, targets[0].file?.type == .video {
             let subtitleItem = NSMenuItem(
                 title: MacText.shared("SubtitleEditor.Open"),

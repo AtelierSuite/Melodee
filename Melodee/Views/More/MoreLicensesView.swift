@@ -1,12 +1,11 @@
 import SwiftUI
 
 struct MoreLicensesView: View {
-    private let dependencies: [Dependency] = Dependency.loadAll()
     @State private var expanded: Set<String> = []
 
     var body: some View {
         List {
-            ForEach(dependencies) { dependency in
+            ForEach(Attribution.all) { dependency in
                 DisclosureGroup(
                     isExpanded: Binding(
                         get: { expanded.contains(dependency.id) },
@@ -33,26 +32,5 @@ struct MoreLicensesView: View {
         .listStyle(.plain)
         .navigationTitle("More.Attributions")
         .navigationBarTitleDisplayMode(.inline)
-    }
-}
-
-private struct Dependency: Identifiable, Decodable {
-    var id: String { name }
-    let name: String
-    let licenseText: String
-
-    static func loadAll() -> [Dependency] {
-        guard let url = Bundle.main.url(forResource: "Licenses", withExtension: "plist"),
-              let data = try? Data(contentsOf: url),
-              let wrapper = try? PropertyListDecoder().decode(Wrapper.self, from: data) else {
-            return []
-        }
-        return wrapper.dependencies.sorted {
-            $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending
-        }
-    }
-
-    private struct Wrapper: Decodable {
-        let dependencies: [Dependency]
     }
 }
