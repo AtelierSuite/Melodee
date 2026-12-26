@@ -18,8 +18,7 @@ struct OnlineReleaseDetailView: View {
     let onBack: () -> Void
     let onApply: () -> Void
 
-    @AppStorage("OnlineLookup.Fields") private var storedFields: String =
-        LookupField.defaultFields.map(\.rawValue).sorted().joined(separator: ",")
+    @AppStorage("OnlineLookup.Fields") private var storedFields: String = LookupField.defaultStoredFields
     @State private var detail: OnlineReleaseDetail?
     @State private var matches: [LookupMatch] = []
     @State private var isLoading = true
@@ -45,7 +44,7 @@ struct OnlineReleaseDetailView: View {
                     }
                     Section(MacText.shared("OnlineLookup.Fields")) {
                         ForEach(LookupField.allCases.filter { $0.isAvailable(in: detail) }) { field in
-                            Toggle(String(localized: field.name), isOn: binding(for: field))
+                            Toggle(String(localized: field.name), isOn: $storedFields.includes(field))
                         }
                     }
                 }
@@ -130,23 +129,7 @@ struct OnlineReleaseDetailView: View {
     }
 
     private var selectedFields: Set<LookupField> {
-        let fields = Set(storedFields.split(separator: ",").compactMap { LookupField(rawValue: String($0)) })
-        guard let detail else { return fields }
-        return fields.filter { $0.isAvailable(in: detail) }
-    }
-
-    private func binding(for field: LookupField) -> Binding<Bool> {
-        Binding {
-            storedFields.split(separator: ",").contains { $0 == field.rawValue }
-        } set: { isOn in
-            var fields = Set(storedFields.split(separator: ",").map(String.init))
-            if isOn {
-                fields.insert(field.rawValue)
-            } else {
-                fields.remove(field.rawValue)
-            }
-            storedFields = fields.sorted().joined(separator: ",")
-        }
+        LookupField.fields(stored: storedFields, availableIn: detail)
     }
 
     private func load() async {
@@ -166,33 +149,12 @@ struct OnlineReleaseDetailView: View {
     private func apply() async {
         guard let detail else { return }
         isApplying = true
-        let fields = selectedFields
-        var albumArt: Data?
-        var artworkFailed = false
-        if fields.contains(.albumArt), let url = detail.release.artworkURL {
-            albumArt = try? await LookupSource.data(from: url)
-            artworkFailed = albumArt == nil
-        }
-        let artwork = albumArt
-        let tracks = Dictionary(uniqueKeysWithValues: detail.tracks.map { ($0.id, $0) })
-        let pairs = matches.compactMap { match in
-            match.trackID.flatMap { tracks[$0] }.map { (match.path, $0) }
-        }
-        let allApplied = await Task.detached(priority: .userInitiated) {
-            pairs.map { path, track in
-                FileLock.withLock(URL(filePath: path)) {
-                    detail.apply(track, fields: fields, albumArt: artwork, toFileAt: path)
-                }
-            }
-            .allSatisfy { $0 }
-        }.value
+        let result = await detail.apply(selectedFields, to: matches)
         isApplying = false
-        if !allApplied {
-            isShowingApplyError = true
-        } else if artworkFailed {
-            isShowingArtworkError = true
-        } else {
-            onApply()
+        switch result {
+        case .applied: onApply()
+        case .artworkFailed: isShowingArtworkError = true
+        case .someFilesFailed: isShowingApplyError = true
         }
     }
 }

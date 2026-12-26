@@ -147,15 +147,17 @@ struct ExtendedTagsView: View {
         }
         let values = newValues
         let result = await Task.detached(priority: .userInitiated) { () -> (saved: Bool, unsupported: [String]) in
-            guard let tagFile = TagLibFile(path: path) else { return (false, []) }
-            for key in originalKeys where values[key] == nil {
-                tagFile.setValues(nil, forProperty: key)
+            FileLock.withLock(URL(filePath: path)) {
+                guard let tagFile = TagLibFile(path: path) else { return (false, []) }
+                for key in originalKeys where values[key] == nil {
+                    tagFile.setValues(nil, forProperty: key)
+                }
+                for (key, keyValues) in values {
+                    tagFile.setValues(keyValues, forProperty: key)
+                }
+                let saved = tagFile.save()
+                return (saved, tagFile.unsupportedProperties)
             }
-            for (key, keyValues) in values {
-                tagFile.setValues(keyValues, forProperty: key)
-            }
-            let saved = tagFile.save()
-            return (saved, tagFile.unsupportedProperties)
         }.value
 
         guard result.saved else {
