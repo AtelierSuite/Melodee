@@ -115,7 +115,7 @@ struct OnlineReleaseView: View {
             .frame(maxWidth: .infinity)
         }
         .buttonStyle(.borderedProminent)
-        .modifier(SaveButtonStyleModifier())
+        .glassEffect(.regular.interactive())
         .frame(minHeight: 56.0)
         .disabled(isApplying || selectedFields.isEmpty || !matches.contains { $0.trackID != nil })
     }

@@ -25,6 +25,7 @@ struct OnlineReleaseDetailView: View {
     @State private var isLoading = true
     @State private var isApplying = false
     @State private var isShowingApplyError = false
+    @State private var isShowingArtworkError = false
 
     var body: some View {
         VStack(spacing: 0) {
@@ -63,6 +64,11 @@ struct OnlineReleaseDetailView: View {
         }
         .alert(MacText.shared("TagEditor.SaveFailed.Message"), isPresented: $isShowingApplyError) {
             Button(MacText.shared("Shared.OK"), role: .cancel) { }
+        }
+        .alert(MacText.shared("OnlineLookup.ArtworkFailed"), isPresented: $isShowingArtworkError) {
+            Button(MacText.shared("Shared.OK"), role: .cancel) {
+                onApply()
+            }
         }
         .task {
             await load()
@@ -162,8 +168,10 @@ struct OnlineReleaseDetailView: View {
         isApplying = true
         let fields = selectedFields
         var albumArt: Data?
+        var artworkFailed = false
         if fields.contains(.albumArt), let url = detail.release.artworkURL {
             albumArt = try? await LookupSource.data(from: url)
+            artworkFailed = albumArt == nil
         }
         let artwork = albumArt
         let tracks = Dictionary(uniqueKeysWithValues: detail.tracks.map { ($0.id, $0) })
@@ -179,10 +187,12 @@ struct OnlineReleaseDetailView: View {
             .allSatisfy { $0 }
         }.value
         isApplying = false
-        if allApplied {
-            onApply()
-        } else {
+        if !allApplied {
             isShowingApplyError = true
+        } else if artworkFailed {
+            isShowingArtworkError = true
+        } else {
+            onApply()
         }
     }
 }

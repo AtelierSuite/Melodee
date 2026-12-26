@@ -205,8 +205,8 @@ struct OnlineReleaseRow: View {
                 Text(verbatim: release.artist)
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
-                if !subtitle.isEmpty {
-                    Text(verbatim: subtitle)
+                if !release.subtitle.isEmpty {
+                    Text(verbatim: release.subtitle)
                         .font(.caption)
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
@@ -214,44 +214,5 @@ struct OnlineReleaseRow: View {
             }
         }
         .padding(.vertical, 2)
-    }
-
-    private var subtitle: String {
-        var parts: [String] = []
-        if let year = release.year {
-            parts.append(year)
-        }
-        if let trackCount = release.trackCount {
-            parts.append(String(localized: "OnlineLookup.TrackCount \(trackCount)"))
-        }
-        parts.append(contentsOf: release.details)
-        parts.append(release.source.name)
-        return parts.joined(separator: " · ")
-    }
-}
-
-/// Album art loaded from an online source, with the generic album art while it loads or if it's missing.
-struct OnlineArtwork: View {
-
-    let url: URL?
-
-    var body: some View {
-        AsyncImage(url: url) { phase in
-            if let image = phase.image {
-                image
-                    .resizable()
-                    .scaledToFill()
-            } else {
-                Image("Album.Generic")
-                    .resizable()
-                    .scaledToFill()
-            }
-        }
-        .clipShape(.rect(cornerRadius: 6))
-        .overlay {
-            RoundedRectangle(cornerRadius: 6)
-                .stroke(.primary.opacity(0.1), lineWidth: 0.5)
-        }
-        .accessibilityHidden(true)
     }
 }

@@ -7731,6 +7731,47 @@
         }
       }
     },
+    "OnlineLookup.ArtworkFailed" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The other details were saved, but the album art could not be downloaded."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ほかの情報は保存されましたが、アルバムアートをダウンロードできませんでした。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "다른 정보는 저장되었지만 앨범 아트를 다운로드할 수 없습니다."
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Đã lưu các thông tin khác nhưng không thể tải ảnh bìa album."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "其他信息已存储，但无法下载专辑封面。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "其他資訊已儲存，但無法下載專輯封面。"
+          }
+        }
+      }
+    },
     "OnlineLookup.Disc %lld %lld" : {
       "extractionState" : "manual",
       "localizations" : {
