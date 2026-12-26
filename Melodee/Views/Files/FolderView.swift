@@ -546,8 +546,7 @@ struct FolderView: View {
         itemsDidMove(result.movedPaths)
         refreshFiles()
         if let failure = result.failures.first {
-            state.errorText = failure.localizedDescription
-            state.isErrorAlertPresenting = true
+            state.showError(failure.localizedDescription)
         }
         return !result.movedPaths.isEmpty
     }
@@ -597,7 +596,11 @@ struct FolderView: View {
         let trimmedName = newFolderName.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmedName.isEmpty else { return }
         let folderURL = currentDirectoryURL().appendingPathComponent(trimmedName, isDirectory: true)
-        fileManager.createDirectory(at: folderURL.path(percentEncoded: false))
+        do {
+            try fileManager.createDirectory(at: folderURL)
+        } catch {
+            state.showError(error.localizedDescription)
+        }
         newFolderName = ""
         refreshFiles()
     }

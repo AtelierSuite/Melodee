@@ -14,8 +14,9 @@ struct FileBrowserAlerts: ViewModifier {
                 TextField("Shared.NewFileName", text: $state.newFileName)
                 Button("Shared.Change") {
                     if let fileBeingRenamed = state.fileBeingRenamed {
-                        itemsDidMove(fileManager.rename(file: fileBeingRenamed, newName: state.newFileName))
-                        refreshFiles()
+                        perform {
+                            itemsDidMove(try fileManager.rename(file: fileBeingRenamed, newName: state.newFileName))
+                        }
                     }
                 }
                 .disabled(state.newFileName == "")
@@ -27,9 +28,10 @@ struct FileBrowserAlerts: ViewModifier {
                 TextField("Shared.NewDirectoryName", text: $state.newDirectoryName)
                 Button("Shared.Change") {
                     if let directoryBeingRenamed = state.directoryBeingRenamed {
-                        itemsDidMove(fileManager.rename(directory: directoryBeingRenamed,
-                                                        newName: state.newDirectoryName))
-                        refreshFiles()
+                        perform {
+                            itemsDidMove(try fileManager.rename(directory: directoryBeingRenamed,
+                                                                newName: state.newDirectoryName))
+                        }
                     }
                 }
                 .disabled(state.newDirectoryName == "")
@@ -45,8 +47,9 @@ struct FileBrowserAlerts: ViewModifier {
             .alert("Alert.DeleteFile.Title", isPresented: $state.isDeletingFileOrDirectory, actions: {
                 Button("Shared.Yes", role: .destructive) {
                     if let fileOrDirectoryBeingDeleted = state.fileOrDirectoryBeingDeleted {
-                        fileManager.delete(fileOrDirectoryBeingDeleted)
-                        refreshFiles()
+                        perform {
+                            try fileManager.delete(fileOrDirectoryBeingDeleted)
+                        }
                     }
                 }
                 Button("Shared.No", role: .cancel) {
@@ -70,6 +73,15 @@ struct FileBrowserAlerts: ViewModifier {
                     .transition(.opacity)
                 }
             }
+    }
+
+    private func perform(_ change: () throws -> Void) {
+        do {
+            try change()
+        } catch {
+            state.showError(error.localizedDescription)
+        }
+        refreshFiles()
     }
 }
 

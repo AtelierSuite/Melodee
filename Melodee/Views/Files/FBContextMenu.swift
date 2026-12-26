@@ -188,8 +188,7 @@ struct FBContextMenu: View {
                 }
             } catch {
                 debugPrint(error.localizedDescription)
-                state.errorText = String(localized: "Shared.SaveToPhotos.Failed")
-                state.isErrorAlertPresenting = true
+                state.showError(String(localized: "Shared.SaveToPhotos.Failed"))
             }
         }
     }

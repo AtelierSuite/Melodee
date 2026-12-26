@@ -6,10 +6,16 @@ struct TextViewerView: View {
 
     @State var file: FSFile
     @State var text: String = ""
+    @State var isUnreadable: Bool = false
 
     var body: some View {
         TextEditor(text: .constant(text))
             .playbackBarContentInset()
+            .overlay {
+                if isUnreadable {
+                    ContentUnavailableView("TextViewer.LoadFailed", systemImage: "doc.text")
+                }
+            }
             .navigationTitle(file.name)
             .onAppear {
                 do {
@@ -20,7 +26,7 @@ struct TextViewerView: View {
                         self.text = try String(contentsOfFile: file.path, encoding: .shiftJIS)
                     }
                 } catch {
-                    debugPrint(error.localizedDescription)
+                    isUnreadable = true
                 }
             }
             .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in

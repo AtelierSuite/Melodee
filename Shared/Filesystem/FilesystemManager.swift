@@ -176,17 +176,11 @@ class FilesystemManager {
         videoExtensions.contains(fileExtension) || extendedVideoExtensions.contains(fileExtension)
     }
 
-    func createDirectory(at directoryPath: String) {
-        let url = URL(fileURLWithPath: directoryPath)
-        if !directoryOrFileExists(at: url) {
-            do {
-                try FileManager.default.createDirectory(atPath: directoryPath,
-                                                        withIntermediateDirectories: true,
-                                                        attributes: nil)
-            } catch {
-                debugPrint("Error occurred while creating directory: \(error.localizedDescription)")
-            }
+    func createDirectory(at url: URL) throws {
+        guard !directoryOrFileExists(at: url) else {
+            throw CocoaError(.fileWriteFileExists, userInfo: [NSFilePathErrorKey: url.path(percentEncoded: false)])
         }
+        try manager.createDirectory(at: url, withIntermediateDirectories: true)
     }
 
     func createPlaceholders() {
@@ -214,29 +208,21 @@ class FilesystemManager {
         return FileManager.default.fileExists(atPath: url.path(percentEncoded: false))
     }
 
-    /// Returns the normalized old path mapped to the new path, or nothing if the rename failed.
-    func rename(file: FSFile, newName: String) -> [String: String] {
+    /// Returns the normalized old path mapped to the new path, or nothing if the name is the same.
+    func rename(file: FSFile, newName: String) throws -> [String: String] {
+        guard newName != file.name else { return [:] }
         let newPath = "\(file.containingFolderPath())\(newName).\(file.extension)"
-        do {
-            try manager.moveItem(atPath: file.path, toPath: newPath)
-            TrimBackups.moveBackup(from: file.path, to: newPath)
-            return [Self.normalizedPath(file.path): newPath]
-        } catch {
-            debugPrint("Error occurred while renaming file: \(error.localizedDescription)")
-            return [:]
-        }
+        try manager.moveItem(atPath: file.path, toPath: newPath)
+        TrimBackups.moveBackup(from: file.path, to: newPath)
+        return [Self.normalizedPath(file.path): newPath]
     }
 
-    /// Returns the normalized old path mapped to the new path, or nothing if the rename failed.
-    func rename(directory: FSDirectory, newName: String) -> [String: String] {
+    /// Returns the normalized old path mapped to the new path, or nothing if the name is the same.
+    func rename(directory: FSDirectory, newName: String) throws -> [String: String] {
+        guard newName != directory.name else { return [:] }
         let newPath = "\(directory.containingFolderPath())\(newName)"
-        do {
-            try manager.moveItem(atPath: directory.path, toPath: newPath)
-            return [Self.normalizedPath(directory.path): newPath]
-        } catch {
-            debugPrint("Error occurred while renaming directory: \(error.localizedDescription)")
-            return [:]
-        }
+        try manager.moveItem(atPath: directory.path, toPath: newPath)
+        return [Self.normalizedPath(directory.path): newPath]
     }
 
     func extractFiles(file: FSFile,
@@ -245,8 +231,6 @@ class FilesystemManager {
                       onCompletion: @escaping @Sendable () -> Void) {
         let destinationURL = URL(filePath: file.path).deletingPathExtension()
         let destinationDirectory = destinationURL.path().removingPercentEncoding ?? destinationURL.path()
-        debugPrint("Attempting to create directory \(destinationDirectory)...")
-        createDirectory(at: destinationDirectory)
         debugPrint("Attempting to extract ZIP to \(destinationDirectory)...")
         extractionProgress = Progress()
         let extractionProgressRef = extractionProgress
@@ -258,6 +242,7 @@ class FilesystemManager {
             }
             do {
                 let sourceURL = URL(filePath: file.path)
+                try FileManager().createDirectory(atPath: destinationDirectory, withIntermediateDirectories: true)
                 try FileManager().unzipItem(at: sourceURL,
                                             to: URL(filePath: destinationDirectory),
                                             skipCRC32: true,
@@ -394,14 +379,10 @@ class FilesystemManager {
         return path == parentPath || path.hasPrefix(parentPath + "/")
     }
 
-    func delete(_ file: any FilesystemObject) {
-        do {
-            try manager.removeItem(atPath: file.path)
-            if file is FSFile {
-                TrimBackups.deleteBackup(for: URL(filePath: file.path))
-            }
-        } catch {
-            debugPrint("Error occurred while deleting file: \(error.localizedDescription)")
+    func delete(_ file: any FilesystemObject) throws {
+        try manager.removeItem(atPath: file.path)
+        if file is FSFile {
+            TrimBackups.deleteBackup(for: URL(filePath: file.path))
         }
     }
 }
