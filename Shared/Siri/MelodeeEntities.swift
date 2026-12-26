@@ -1,6 +1,7 @@
 import AppIntents
 import CoreSpotlight
 import Foundation
+import SFBAudioEngine
 
 // MARK: - MediaFileEntity
 
@@ -291,24 +292,17 @@ struct TrackTagInfo: TransientAppEntity {
 
     init() {}
 
-    init(
-        title: String?,
-        artist: String?,
-        album: String?,
-        albumArtist: String?,
-        genre: String?,
-        composer: String?,
-        trackNumber: Int?,
-        discNumber: Int?
-    ) {
-        self.title = title
-        self.artist = artist
-        self.album = album
-        self.albumArtist = albumArtist
-        self.genre = genre
-        self.composer = composer
-        self.trackNumber = trackNumber
-        self.discNumber = discNumber
+    init(reading file: FSFile) {
+        self.init()
+        let audio = AudioFile.read(for: file)
+        title = audio?.title
+        artist = audio?.artist
+        album = audio?.albumTitle
+        albumArtist = audio?.albumArtist
+        genre = audio?.genre
+        composer = audio?.composer
+        trackNumber = audio?.trackNumber
+        discNumber = audio?.discNumber
     }
 }
 

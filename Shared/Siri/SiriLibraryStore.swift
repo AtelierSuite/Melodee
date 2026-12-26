@@ -72,10 +72,6 @@ final class SiriLibraryStore {
         return "path:" + normalized
     }
 
-    func locationLabel(forPath path: String) -> String {
-        Self.locationLabel(forPath: path, roots: libraryRoots())
-    }
-
     nonisolated static func locationLabel(forPath path: String, roots: [LibraryRoot]) -> String {
         let normalized = FilesystemManager.normalizedPath(path)
         for root in roots {
@@ -117,18 +113,12 @@ final class SiriLibraryStore {
     }
 
     func fsFile(forStableID id: String) -> FSFile? {
-        guard let url = url(forStableID: id), let fileManager else { return nil }
-        let resolvedURL = fileManager.fileURL(for: url)
+        guard let url = url(forStableID: id) else { return nil }
+        let resolvedURL = FilesystemManager.fileURL(for: url)
         guard FileManager.default.fileExists(atPath: resolvedURL.path(percentEncoded: false)) || FSFile.isEvicted(atPath: resolvedURL.path(percentEncoded: false)) else {
             return nil
         }
-        guard let type = fileManager.fileType(for: resolvedURL) else { return nil }
-        return FSFile(
-            name: resolvedURL.deletingPathExtension().lastPathComponent,
-            extension: resolvedURL.pathExtension.lowercased(),
-            path: resolvedURL.path(percentEncoded: false),
-            type: type
-        )
+        return FilesystemManager.file(at: resolvedURL)
     }
 
     // MARK: - Entity Builders
@@ -215,6 +205,9 @@ final class SiriLibraryStore {
         guard !Task.isCancelled else { return }
         let index = CSSearchableIndex.default()
         do {
+            // Entries for files since renamed, moved or deleted would otherwise stay in the index
+            try await index.deleteAppEntities(ofType: MediaFileEntity.self)
+            try await index.deleteAppEntities(ofType: LibraryFolderEntity.self)
             try await index.indexAppEntities(media)
             try await index.indexAppEntities(folders)
         } catch {
@@ -249,17 +242,6 @@ extension SiriLibraryStore {
             _ = state.walk(root.url, isRoot: true)
         }
         return (state.mediaEntities, state.folderEntities)
-    }
-
-    nonisolated static func unwrappedICloudURL(for url: URL) -> URL {
-        var fileName = url.lastPathComponent
-        if fileName.hasPrefix(".") && fileName.hasSuffix(".icloud") {
-            let fromIndex = fileName.index(fileName.startIndex, offsetBy: 1)
-            let toIndex = fileName.index(fileName.endIndex, offsetBy: -7)
-            fileName = String(fileName[fromIndex..<toIndex])
-            return url.deletingLastPathComponent().appending(path: fileName)
-        }
-        return url
     }
 }
 
@@ -314,7 +296,7 @@ private struct LibraryScanState {
     }
 
     private mutating func recordPlayableFile(at url: URL) -> Bool {
-        let resolvedURL = SiriLibraryStore.unwrappedICloudURL(for: url)
+        let resolvedURL = FilesystemManager.fileURL(for: url)
         let ext = resolvedURL.pathExtension.lowercased()
         let fileType = FilesystemManager.fileType(forExtension: ext)
         guard fileType == .audio || fileType == .video else { return false }
@@ -340,5 +322,20 @@ private struct LibraryScanState {
 private extension String {
     var nonEmpty: String? {
         isEmpty ? nil : self
+    }
+}
+
+@available(iOS 27.3, macOS 27.3, visionOS 27.3, *)
+extension SiriLibraryStore {
+
+    /// The file an entity stands for, throwing if it's gone or only in iCloud.
+    func availableFile(for entity: MediaFileEntity) throws -> FSFile {
+        guard let file = fsFile(forStableID: entity.id) else {
+            throw MelodeeSiriError.fileNotFound(entity.title)
+        }
+        if file.isEvicted() {
+            throw MelodeeSiriError.fileEvicted(entity.title)
+        }
+        return file
     }
 }

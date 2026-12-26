@@ -1,7 +1,6 @@
 import AppIntents
 import Foundation
 import Prelude
-import SFBAudioEngine
 
 // MARK: - Playback & Queue Tools (iOS, iPadOS, macOS)
 
@@ -29,12 +28,7 @@ struct PlayMelodeeTrackIntent {
             throw MelodeeSiriError.nothingPlaying
         }
         controller.ensureStarted()
-        guard let fsFile = SiriLibraryStore.shared.fsFile(forStableID: file.id) else {
-            throw MelodeeSiriError.fileNotFound(file.title)
-        }
-        if fsFile.isEvicted() {
-            throw MelodeeSiriError.fileEvicted(file.title)
-        }
+        let fsFile = try SiriLibraryStore.shared.availableFile(for: file)
         try controller.playFile(fsFile)
         return .result(value: controller.nowPlayingSnapshot())
     }
@@ -109,12 +103,7 @@ struct QueueMelodeeTrackIntent {
             throw MelodeeSiriError.nothingPlaying
         }
         controller.ensureStarted()
-        guard let fsFile = SiriLibraryStore.shared.fsFile(forStableID: file.id) else {
-            throw MelodeeSiriError.fileNotFound(file.title)
-        }
-        if fsFile.isEvicted() {
-            throw MelodeeSiriError.fileEvicted(file.title)
-        }
+        let fsFile = try SiriLibraryStore.shared.availableFile(for: file)
         try controller.queueFile(fsFile, position: position)
         return .result(value: controller.nowPlayingSnapshot())
     }
@@ -286,26 +275,11 @@ struct GetTrackTagsIntent {
     @MainActor
     func perform() async throws -> some ReturnsValue<TrackTagInfo> {
         SiriPlaybackBridge.shared.controller?.ensureStarted()
-        guard let fsFile = SiriLibraryStore.shared.fsFile(forStableID: file.id) else {
-            throw MelodeeSiriError.fileNotFound(file.title)
-        }
-        if fsFile.isEvicted() {
-            throw MelodeeSiriError.fileEvicted(file.title)
-        }
+        let fsFile = try SiriLibraryStore.shared.availableFile(for: file)
         guard fsFile.type == .audio else {
             throw MelodeeSiriError.fileNotTaggable(file.title)
         }
-        let audio = AudioFile.read(for: fsFile)
-        return .result(value: TrackTagInfo(
-            title: audio?.title,
-            artist: audio?.artist,
-            album: audio?.albumTitle,
-            albumArtist: audio?.albumArtist,
-            genre: audio?.genre,
-            composer: audio?.composer,
-            trackNumber: audio?.trackNumber,
-            discNumber: audio?.discNumber
-        ))
+        return .result(value: TrackTagInfo(reading: fsFile))
     }
 }
 
@@ -336,12 +310,7 @@ struct UpdateTrackTagsIntent {
         guard changes.hasChanges else {
             throw MelodeeSiriError.tagUpdateEmpty
         }
-        guard let fsFile = SiriLibraryStore.shared.fsFile(forStableID: file.id) else {
-            throw MelodeeSiriError.fileNotFound(file.title)
-        }
-        if fsFile.isEvicted() {
-            throw MelodeeSiriError.fileEvicted(file.title)
-        }
+        let fsFile = try SiriLibraryStore.shared.availableFile(for: file)
         guard fsFile.isTaggableAudio() else {
             throw MelodeeSiriError.fileNotTaggable(file.title)
         }
@@ -364,16 +333,6 @@ struct UpdateTrackTagsIntent {
         SiriPlaybackBridge.shared.controller?.notifyFileChangedOnDisk(atPath: fsFile.path)
         await SiriLibraryStore.shared.reindexMediaFile(fsFile)
 
-        let audio = AudioFile.read(for: fsFile)
-        return .result(value: TrackTagInfo(
-            title: audio?.title,
-            artist: audio?.artist,
-            album: audio?.albumTitle,
-            albumArtist: audio?.albumArtist,
-            genre: audio?.genre,
-            composer: audio?.composer,
-            trackNumber: audio?.trackNumber,
-            discNumber: audio?.discNumber
-        ))
+        return .result(value: TrackTagInfo(reading: fsFile))
     }
 }
