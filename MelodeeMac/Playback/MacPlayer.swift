@@ -105,12 +105,11 @@ final class MacPlayer: NSObject {
     }
 
     func playNext(_ files: [FSFile]) {
-        guard currentIndex != nil else {
+        guard let currentIndex else {
             play(files)
             return
         }
-        let insertionIndex = (currentIndex ?? -1) + 1
-        queue.insert(contentsOf: files, at: min(insertionIndex, queue.count))
+        queue.insert(contentsOf: files, at: currentIndex + 1)
         notifyChange()
     }
 
@@ -123,14 +122,21 @@ final class MacPlayer: NSObject {
         notifyChange()
     }
 
+    /// Removes tracks, moving on to the next one left if the current track is among them.
     func removeFromQueue(at indexes: IndexSet) {
-        let removesCurrent = currentIndex.map(indexes.contains) ?? false
-        let removedBeforeCurrent = indexes.count(in: 0..<(currentIndex ?? 0))
+        guard let currentIndex else { return }
+        let newIndex = currentIndex - indexes.count(in: 0..<currentIndex)
         queue.remove(atOffsets: indexes)
-        if removesCurrent {
+        if queue.isEmpty {
             stop()
-        } else if let currentIndex {
-            self.currentIndex = currentIndex - removedBeforeCurrent
+        } else if indexes.contains(currentIndex) {
+            let wasPlaying = isPlaying
+            play(at: min(newIndex, queue.count - 1))
+            if !wasPlaying {
+                pause()
+            }
+        } else {
+            self.currentIndex = newIndex
             notifyChange()
         }
     }

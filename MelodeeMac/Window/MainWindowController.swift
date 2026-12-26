@@ -77,11 +77,11 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
     }
 
     @objc func showAsGrid(_ sender: Any?) {
-        setViewMode(.grid)
+        browser.viewMode = .grid
     }
 
     @objc func showAsList(_ sender: Any?) {
-        setViewMode(.list)
+        browser.viewMode = .list
     }
 
     @objc func makeIconsBigger(_ sender: Any?) {
@@ -93,11 +93,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
     }
 
     @objc func changeViewMode(_ sender: NSToolbarItemGroup) {
-        setViewMode(sender.selectedIndex == 0 ? .grid : .list)
-    }
-
-    private func setViewMode(_ mode: BrowserViewMode) {
-        browser.viewMode = mode
+        browser.viewMode = sender.selectedIndex == 0 ? .grid : .list
     }
 
     /// Settings changes these as well, so the window follows what is stored.
@@ -208,8 +204,11 @@ extension MainWindowController: NSMenuItemValidation {
             return browser.containsPlayableItems
         case #selector(shuffleIncludingFolders(_:)):
             return browser.containsFoldersOrPlayableItems
-        case #selector(openSelection(_:)), #selector(moveSelectionToTrash(_:)):
+        case #selector(openSelection(_:)):
             return hasSelection
+        case #selector(moveSelectionToTrash(_:)):
+            // Leaves Command-Delete to text being edited
+            return hasSelection && !(NSApp.keyWindow?.firstResponder is NSText)
         case #selector(showSelectionInFinder(_:)):
             return hasSelection || browser.folderURL != nil
         case #selector(trimSelection(_:)):
