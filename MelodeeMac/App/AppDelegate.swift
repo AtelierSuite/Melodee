@@ -24,8 +24,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationWillFinishLaunching(_ notification: Notification) {
+        #if DEBUG && ATELIER_SCREENSHOTS && os(macOS)
+        ScreenshotWindow.listen()
+        #endif
         NSWindow.allowsAutomaticWindowTabbing = false
         NSApp.mainMenu = MainMenuBuilder.build()
+        #if !(DEBUG && ATELIER_SCREENSHOTS)
         SiriLibraryStore.shared.configure(
             fileManager: MacServices.shared.fileManager,
             externalFolders: MacServices.shared.externalFolders
@@ -43,14 +47,32 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 }
             }
         }
-        #if DEBUG
+        #endif
+        #if DEBUG && !ATELIER_SCREENSHOTS
         ScreenshotStage.prepare()
         #endif
     }
 
+    #if DEBUG && ATELIER_SCREENSHOTS
+    func application(_ application: NSApplication, open urls: [URL]) {
+        let defaults = UserDefaults.standard
+        guard urls.count == 1, let library = urls.first, library.isFileURL,
+              let run = defaults.string(forKey: "AtelierCaptureRoot").flatMap(UUID.init(uuidString:)),
+              let language = defaults.string(forKey: "ScreenshotLanguage"), ["en", "ja"].contains(language),
+              library.standardizedFileURL == URL.downloadsDirectory.appending(path: run.uuidString)
+                .appending(path: language).appending(path: "Documents", directoryHint: .isDirectory).standardizedFileURL
+        else { return }
+        _ = library.startAccessingSecurityScopedResource()
+    }
+    #endif
+
     func applicationDidFinishLaunching(_ notification: Notification) {
+        #if DEBUG && ATELIER_SCREENSHOTS
+        ScreenshotStage.prepare()
+        #endif
         videoWindowController = VideoWindowController()
         showMainWindow(nil)
+        #if !(DEBUG && ATELIER_SCREENSHOTS)
         MCPServerManager.shared.toolHandler.onLibraryChange = { [weak self] paths in
             self?.mainWindowController?.splitViewController.libraryDidChange(atPaths: paths)
         }
@@ -60,6 +82,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 || subtitleEditorWindows.values.contains { $0.hasUnsavedEdits(at: url) }
         }
         MCPServerManager.shared.startIfEnabled()
+        #endif
         #if DEBUG
         if ScreenshotStage.isRequested, let mainWindowController {
             ScreenshotStage.stage(mainWindowController)

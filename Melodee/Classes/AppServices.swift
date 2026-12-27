@@ -21,6 +21,17 @@ final class AppServices {
     func start() {
         guard !hasStarted else { return }
         hasStarted = true
+        #if DEBUG && ATELIER_SCREENSHOTS && targetEnvironment(simulator)
+        guard let root = fileManager.documentsDirectoryURL else { return }
+        let defaults = UserDefaults.standard
+        guard let folder = defaults.string(forKey: "ScreenshotQueue"),
+              !folder.contains(".."), !folder.hasPrefix("/") else { return }
+        let album = root.appending(path: folder, directoryHint: .isDirectory)
+        let tracks = FilesystemManager.playableFiles(for: [album], types: [.audio])
+            .sorted { $0.name < $1.name }
+        mediaPlayerManager.stageQueue(tracks, index: defaults.integer(forKey: "ScreenshotTrack"),
+                                     duration: defaults.double(forKey: "ScreenshotDuration"))
+        #else
         debugPrint("Creating placeholder files")
         fileManager.createPlaceholders()
         mediaPlayerManager.downloadManager = fileDownloadManager
@@ -37,5 +48,6 @@ final class AppServices {
             MelodeeIOSSiriBridge.shared.register()
             SiriLibraryStore.shared.scheduleReindex()
         }
+        #endif
     }
 }

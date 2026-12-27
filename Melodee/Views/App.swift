@@ -9,9 +9,11 @@ struct MelodeeApp: App {
     @State var nowPlayingBarManager: NowPlayingBarManager = NowPlayingBarManager()
 
     init() {
+        #if !(DEBUG && ATELIER_SCREENSHOTS && targetEnvironment(simulator))
         if #available(iOS 27.3, visionOS 27.3, *) {
             MelodeeIOSSiriBridge.shared.register()
         }
+        #endif
     }
 
     var body: some Scene {

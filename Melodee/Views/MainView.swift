@@ -80,8 +80,13 @@ struct MainView: View {
             path.removeAll()
         }
         .onAppear {
+            #if DEBUG && ATELIER_SCREENSHOTS && targetEnvironment(simulator)
+            Tips.hideAllTipsForTesting()
+            stageLibrary()
+            #else
             normalizeSelectedSource()
             presentOnboardingIfNeeded()
+            #endif
         }
         .onOpenURL { url in
             // melodee://reonboard re-opens the onboarding sheet on demand.
@@ -105,6 +110,26 @@ struct MainView: View {
             ])
         }
     }
+
+    #if DEBUG && ATELIER_SCREENSHOTS && targetEnvironment(simulator)
+    private func stageLibrary() {
+        guard path.isEmpty, let root = AppServices.shared.fileManager.documentsDirectoryURL else { return }
+        let defaults = UserDefaults.standard
+        if let playlist = defaults.string(forKey: "ScreenshotPlaylist"),
+           (playlist as NSString).lastPathComponent == playlist,
+           let file = FilesystemManager.file(at: root.appending(path: playlist)) {
+            path = [.playlistViewer(file: file, scopeRootURL: root)]
+        } else if let folder = defaults.string(forKey: "ScreenshotFolder"),
+                  !folder.hasPrefix("/"), !folder.contains("..") {
+            var url = root
+            path = folder.split(separator: "/").map { component in
+                url = url.appending(path: String(component), directoryHint: .isDirectory)
+                let directory = FSDirectory(name: String(component), path: url.path(percentEncoded: false), files: [])
+                return .fileBrowser(directory: directory, storageLocation: .local)
+            }
+        }
+    }
+    #endif
 
     var fullScreenButton: some View {
         Button {

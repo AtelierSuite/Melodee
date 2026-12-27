@@ -54,8 +54,20 @@ final class MacPlayer: NSObject {
         audioPlayer.delegate = self
         levelVolume.insert(into: audioPlayer)
         setUpVideoPlayer()
+        #if !(DEBUG && ATELIER_SCREENSHOTS)
         setUpRemoteCommands()
+        #endif
     }
+
+    #if DEBUG && ATELIER_SCREENSHOTS
+    func stageQueue(_ files: [FSFile], selected: String) {
+        guard let index = files.firstIndex(where: { URL(filePath: $0.path).lastPathComponent == selected }) else { return }
+        queue = files
+        currentIndex = index
+        metadata = TrackMetadata(file: files[index])
+        NotificationCenter.default.post(name: Self.didChangeNotification, object: self)
+    }
+    #endif
 
     var currentFile: FSFile? {
         currentIndex.flatMap { queue.indices.contains($0) ? queue[$0] : nil }
@@ -84,11 +96,15 @@ final class MacPlayer: NSObject {
 
     var playbackTime: (currentTime: TimeInterval, totalTime: TimeInterval)? {
         guard currentFile != nil else { return nil }
+        #if DEBUG && ATELIER_SCREENSHOTS
+        return (79, 246)
+        #else
         if isPlayingVideo {
             return extendedVideoPlayer.playbackTime
         }
         guard let time = audioPlayer.time, time.totalTime.isFinite, time.totalTime > 0 else { return nil }
         return (time.currentTime, time.totalTime)
+        #endif
     }
 
     var supportsSeeking: Bool {

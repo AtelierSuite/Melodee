@@ -14,6 +14,23 @@ class FilesystemManager {
     var extractionProgress: Progress?
 
     init() {
+        #if DEBUG && ATELIER_SCREENSHOTS && (targetEnvironment(simulator) || os(macOS))
+        guard Bundle.main.object(forInfoDictionaryKey: "AtelierScreenshotBuild") as? Bool == true,
+              let folder = UserDefaults.standard.string(forKey: "ScreenshotLibrary") else { return }
+        #if os(macOS)
+        let url = URL(filePath: folder, directoryHint: .isDirectory).standardizedFileURL
+        let parent = url.deletingLastPathComponent()
+        let run = parent.deletingLastPathComponent()
+        guard url.lastPathComponent == "Documents", ["ja", "en"].contains(parent.lastPathComponent),
+              UUID(uuidString: run.lastPathComponent) != nil,
+              run.deletingLastPathComponent().path == URL.downloadsDirectory.path else { return }
+        #else
+        guard UUID(uuidString: folder) != nil else { return }
+        let url = URL.cachesDirectory.appending(path: folder).appending(path: "Documents")
+        #endif
+        documentsDirectoryURL = url
+        directory = url
+        #else
         do {
             documentsDirectoryURL = try FileManager.default
                 .url(for: .documentDirectory,
@@ -27,6 +44,7 @@ class FilesystemManager {
         } catch {
             debugPrint(error.localizedDescription)
         }
+        #endif
     }
 
     func files(in url: URL? = nil, recursive: Bool = true) -> [any FilesystemObject] {

@@ -33,7 +33,9 @@ class ExternalFoldersManager {
     @ObservationIgnored private(set) var resolvedURLs: [UUID: URL] = [:]
 
     init() {
+        #if !(DEBUG && ATELIER_SCREENSHOTS)
         loadBookmarks()
+        #endif
     }
 
     func bookmark(with id: UUID) -> ExternalFolderBookmark? {

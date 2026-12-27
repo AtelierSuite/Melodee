@@ -690,6 +690,12 @@ struct FolderView: View {
             sortFiles()
             state.isInitialLoadCompleted = true
         }
+        #if DEBUG && ATELIER_SCREENSHOTS && targetEnvironment(simulator)
+        if let name = UserDefaults.standard.string(forKey: "ScreenshotTag"),
+           let file = files.compactMap({ $0 as? FSFile }).first(where: { $0.name == name }) {
+            state.tagEditorPresentation = TagEditorPresentation(files: [file])
+        }
+        #endif
         fileListRevision += 1
         performSearch()
         pruneSelection()

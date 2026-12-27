@@ -1116,6 +1116,22 @@ class MediaPlayerManager: NSObject, AudioPlayer.Delegate {
 
     // MARK: - State persistence
 
+    #if DEBUG && ATELIER_SCREENSHOTS && targetEnvironment(simulator)
+    func stageQueue(_ items: [FSFile], index: Int, duration: Double) {
+        guard items.indices.contains(index), duration > 0 else { return }
+        isRestoringState = true
+        queue = items
+        setQueueIDs()
+        currentlyPlayingID = queue[index].playbackQueueID
+        pendingResumeTime = 79
+        pendingTotalTime = duration
+        isPlaybackActive = true
+        isPaused = true
+        isRestoringState = false
+        invalidateMetadataCache()
+    }
+    #endif
+
     /// Restores the queue and position saved in a previous session, paused at the saved time.
     func restorePlaybackState() {
         guard !hasRestoredState, let stateStore else { return }
