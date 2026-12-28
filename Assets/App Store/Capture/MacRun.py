@@ -251,7 +251,7 @@ def main():
     root = Path(os.environ.get("SCREENSHOT_ROOT", base))
     ids = [row.split("\t")[1] for row in output([base / "compose.swift", "--list", "Mac"]).splitlines()]
     only = set(filter(None, os.getenv("ONLY", "").split(",")))
-    if not 3 <= len(ids) <= 10 or set(ids) != set(SCENES) or not only.issubset(SCENES):
+    if len(ids) != 8 or set(ids) != set(SCENES) or not only.issubset(SCENES):
         raise ValueError("Mac staging does not match compose.swift")
     with MacSession(APP, args.build) as session:
         for lang in args.languages or ["en", "ja"]:
@@ -275,7 +275,7 @@ APP = "Melodee"
 def library(panel):
     def stage(text, folder):
         options = ["-ScreenshotLanguage", Path(folder).name, "-ScreenshotLibrary", folder + "/Documents", "-AtelierWaitForStage", "YES",
-                   "-ScreenshotViewMode", "list" if panel else "grid"]
+                   "-ScreenshotViewMode", "grid" if panel in (None, "album", "selection", "folders") else "list"]
         if not panel:
             options += ["-ScreenshotFolder", text("Club Collection", "部活コレクション")]
         elif panel == "queue":
@@ -286,12 +286,35 @@ def library(panel):
             target = text("Trinity General School/Sugar Rush Sessions", "トリニティ総合学園/シュガーラッシュ・セッション")
             track = text("02 Midnight Parfait.mp3", "02 真夜中のパフェ.mp3")
             options += ["-ScreenshotFolder", target, "-ScreenshotPanel", panel, "-ScreenshotSelect", track]
-        return options, folder + "/Documents", "popover" if panel == "queue" else "main"
+        elif panel == "album":
+            target = text("Trinity General School/Afternoon Assembly", "トリニティ総合学園/午後の茶会")
+            track = text("02 Earl Grey Waltz.mp3", "02 アールグレイ・ワルツ.mp3")
+            options += ["-ScreenshotFolder", target, "-ScreenshotQueueTrack", track]
+        elif panel == "search":
+            options += ["-ScreenshotSearch", text("night", "夜")]
+        elif panel == "folders":
+            options += ["-ScreenshotFolder", text("Trinity General School", "トリニティ総合学園")]
+        elif panel == "batch":
+            target = text("Wildhunt Arts Academy/Atelier Nocturnes", "ワイルドハント芸術学院/アトリエ夜想曲")
+            options += ["-ScreenshotFolder", target, "-ScreenshotPanel", "tags", "-ScreenshotBatch", "YES"]
+        elif panel == "selection":
+            options += ["-ScreenshotFolder", text("Club Collection", "部活コレクション"),
+                        "-ScreenshotBatch", "YES", "-ScreenshotPanel", "trim"]
+        window = {"queue": "popover", "selection": "sheet"}.get(panel, "main")
+        return options, folder + "/Documents", window
     return stage
 
 
-SCENES = {"01-library": library(None), "02-now-playing": library("queue"), "03-tag-editor": library("tags")}
-
+SCENES = {
+    "01-library": library(None),
+    "02-now-playing": library("queue"),
+    "03-tag-editor": library("tags"),
+    "04-album": library("album"),
+    "05-search": library("search"),
+    "06-folders": library("folders"),
+    "07-details": library("batch"),
+    "08-selection": library("selection"),
+}
 
 
 if __name__ == "__main__":

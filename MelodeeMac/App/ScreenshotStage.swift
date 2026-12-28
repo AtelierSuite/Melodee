@@ -65,6 +65,17 @@ enum ScreenshotStage {
         }
         whenListed(browser) {
             #if ATELIER_SCREENSHOTS
+            if let query = defaults.string(forKey: "ScreenshotSearch") {
+                windowController.searchItem?.searchField.stringValue = query
+                browser.search(query)
+            }
+            if defaults.bool(forKey: "ScreenshotBatch") {
+                let tracks = browser.items.indices.filter { browser.items[$0].url.pathExtension == "mp3" }
+                guard tracks.count >= 5 else { return }
+                let selected = IndexSet([tracks[0], tracks[2], tracks[4]])
+                browser.select(selected)
+                browser.selectionDidChange(to: selected)
+            }
             if let name = defaults.string(forKey: "ScreenshotQueueTrack") {
                 let tracks = browser.items.filter { $0.url.pathExtension == "mp3" }.compactMap(\.file)
                 guard tracks.contains(where: { URL(filePath: $0.path).lastPathComponent == name }) else { return }
@@ -102,6 +113,10 @@ enum ScreenshotStage {
         switch defaults.string(forKey: "ScreenshotPanel") {
         case "queue":
             splitViewController.nowPlayingBarViewController.toggleQueue(nil)
+        #if ATELIER_SCREENSHOTS
+        case "trim":
+            windowController.batchTrimSelection(nil)
+        #endif
         case "tags":
             splitViewController.editTags(of: windowController.browser.selectedItems.compactMap(\.file))
             // Out of the first field, so no text is selected in the inspector.

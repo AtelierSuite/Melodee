@@ -9,7 +9,11 @@ struct NPEqualizerSheet: View {
     @Environment(\.dismiss) var dismiss
 
     @AppStorage(isEnabledKey) private var isEnabled: Bool = false
+    #if DEBUG && ATELIER_SCREENSHOTS && targetEnvironment(simulator)
+    @State private var bands = EQPreset.loudness.bands
+    #else
     @State private var bands: [EQBand] = EQBand.saved
+    #endif
     @State private var contentHeight: CGFloat = 420.0
     @State private var bottomInset: CGFloat = 0.0
 

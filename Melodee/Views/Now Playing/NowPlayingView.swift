@@ -134,6 +134,9 @@ struct NowPlayingView: View {
             .ignoresSafeArea()
         }
         .task {
+            #if DEBUG && ATELIER_SCREENSHOTS && targetEnvironment(simulator)
+            isEqualizerPresented = UserDefaults.standard.bool(forKey: "ScreenshotEqualizer")
+            #endif
             if previousQueueID != mediaPlayer.currentlyPlayingID {
                 setAlbumArt()
                 previousQueueID = mediaPlayer.currentlyPlayingID
