@@ -68,6 +68,11 @@ struct PlaybackBarAccessory: ViewModifier {
                     isPopupPresented = false
                 }
             }
+            #if DEBUG && ATELIER_SCREENSHOTS && targetEnvironment(simulator)
+            .onAppear {
+                if UserDefaults.standard.bool(forKey: "ScreenshotPlayer") { isPopupPresented = true }
+            }
+            #endif
             .sheet(isPresented: $isPopupPresented) {
                 NowPlayingView()
                     .presentationSizing(NowPlayingSheetSizing())

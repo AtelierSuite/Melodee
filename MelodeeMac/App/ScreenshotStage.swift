@@ -31,7 +31,12 @@ enum ScreenshotStage {
     /// screenshots never read the Mac's own Documents folder.
     static func prepare() {
         guard let library = defaults.string(forKey: "ScreenshotLibrary") else { return }
+        #if ATELIER_SCREENSHOTS
+        guard let current = MacServices.shared.fileManager.documentsDirectoryURL,
+              current.standardizedFileURL == URL(filePath: library, directoryHint: .isDirectory).standardizedFileURL else { return }
+        #else
         MacServices.shared.fileManager.documentsDirectoryURL = URL(filePath: library, directoryHint: .isDirectory)
+        #endif
         Preferences.selectedLocation = LibraryLocation.local.identifier
         Preferences.repeatMode = .none
         if let viewMode = defaults.string(forKey: "ScreenshotViewMode").flatMap(BrowserViewMode.init(rawValue:)) {
@@ -59,6 +64,24 @@ enum ScreenshotStage {
             browser.open(folder: library.appending(path: folder, directoryHint: .isDirectory))
         }
         whenListed(browser) {
+            #if ATELIER_SCREENSHOTS
+            if let query = defaults.string(forKey: "ScreenshotSearch") {
+                windowController.searchItem?.searchField.stringValue = query
+                browser.search(query)
+            }
+            if defaults.bool(forKey: "ScreenshotBatch") {
+                let tracks = browser.items.indices.filter { browser.items[$0].url.pathExtension == "mp3" }
+                guard tracks.count >= 5 else { return }
+                let selected = IndexSet([tracks[0], tracks[2], tracks[4]])
+                browser.select(selected)
+                browser.selectionDidChange(to: selected)
+            }
+            if let name = defaults.string(forKey: "ScreenshotQueueTrack") {
+                let tracks = browser.items.filter { $0.url.pathExtension == "mp3" }.compactMap(\.file)
+                guard tracks.contains(where: { URL(filePath: $0.path).lastPathComponent == name }) else { return }
+                MacServices.shared.player.stageQueue(tracks, selected: name)
+            }
+            #else
             if let name = defaults.string(forKey: "ScreenshotPlay"), let item = item(named: name, in: browser) {
                 browser.open([item])
                 // Partway in, so the progress bar shows the track playing.
@@ -66,6 +89,7 @@ enum ScreenshotStage {
                     MacServices.shared.player.seek(to: 74)
                 }
             }
+            #endif
             if let name = defaults.string(forKey: "ScreenshotSelect"),
                let index = browser.items.firstIndex(where: { $0.url.lastPathComponent == name }) {
                 browser.select(IndexSet(integer: index))
@@ -77,6 +101,9 @@ enum ScreenshotStage {
             // Once the window is in front and the album art has loaded.
             DispatchQueue.main.asyncAfter(deadline: .now() + 1) {
                 showPanel(in: windowController)
+                #if ATELIER_SCREENSHOTS
+                ScreenshotWindow.staged()
+                #endif
             }
         }
     }
@@ -86,6 +113,10 @@ enum ScreenshotStage {
         switch defaults.string(forKey: "ScreenshotPanel") {
         case "queue":
             splitViewController.nowPlayingBarViewController.toggleQueue(nil)
+        #if ATELIER_SCREENSHOTS
+        case "trim":
+            windowController.batchTrimSelection(nil)
+        #endif
         case "tags":
             splitViewController.editTags(of: windowController.browser.selectedItems.compactMap(\.file))
             // Out of the first field, so no text is selected in the inspector.

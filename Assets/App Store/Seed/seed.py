@@ -13,6 +13,8 @@ import json
 import shutil
 import subprocess
 import sys
+import os
+import tempfile
 from pathlib import Path
 
 from artwork import cover_jpeg, rng_for
@@ -48,7 +50,7 @@ def encode_track(destination, tags, cover, seconds, cache_dir):
         for key, value in tags.items():
             metadata += ["-metadata", f"{key}={value}"]
         subprocess.run([
-            "ffmpeg", "-loglevel", "error", "-y",
+            "ffmpeg", "-nostdin", "-loglevel", "error", "-threads", "1",
             "-f", "lavfi", "-i", f"anullsrc=r=22050:cl=mono:d={seconds}",
             "-i", str(cover_path),
             "-map", "0:a", "-map", "1:v",
@@ -66,11 +68,15 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--language", choices=LANGUAGES, required=True)
     parser.add_argument("--documents", type=Path, required=True)
+    parser.add_argument("--collection", action="store_true")
     arguments = parser.parse_args()
     language = arguments.language
     documents = arguments.documents
-    cache_dir = Path("/tmp/melodee-capture-tracks")
-    cache_dir.mkdir(parents=True, exist_ok=True)
+    if documents.exists():
+        raise SystemExit("Choose a new fixture directory")
+    documents.mkdir(parents=True)
+    temporary = tempfile.TemporaryDirectory(prefix="melodee-audio-")
+    cache_dir = Path(temporary.name)
 
     library = json.loads((SEED_DIR / "library.json").read_text())
     tracks_by_key = {}
@@ -104,6 +110,13 @@ def main():
                     school=school["folder"][language],
                 ))
 
+    if arguments.collection:
+        collection = documents / {"en": "Club Collection", "ja": "部活コレクション"}[language]
+        collection.mkdir()
+        for (_, number), track in tracks_by_key.items():
+            if number <= 4:
+                shutil.copyfile(track, collection / track.name.split(" ", 1)[1])
+
     for single in library["singles"]:
         source = tracks_by_key[(single["album"], single["track"])]
         shutil.copyfile(source, documents / source.name.split(" ", 1)[1])
@@ -117,6 +130,9 @@ def main():
         (documents / f"{name}.mpl").write_text(
             json.dumps({"files": files, "name": name}, ensure_ascii=False, indent=2, sort_keys=True)
         )
+    for path in documents.rglob("*"):
+        os.utime(path, (1792714500, 1792714500))
+    temporary.cleanup()
     print(f"seeded {documents}", file=sys.stderr)
 
 
